@@ -77,6 +77,10 @@ namespace BikeParkResort.Gameplay
         public const string Block = "Rock_Block";
         public const string Spire = "Rock_Spire";
         public const string Slab = "Rock_Slab";
+        public const string Grass = "Grass";
+        public const string Reed = "Reed";
+        public const string Stump = "Stump";
+        public const string Log = "Log";
 
         [SerializeField] List<SceneryModel> models = new();
 

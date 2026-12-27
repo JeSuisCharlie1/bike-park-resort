@@ -1,23 +1,30 @@
-"""Generate the low-poly plant kit (alpine trees, bushes, dead wood) as FBX files.
+"""Generate the low-poly plant kit (alpine trees, bushes, dead wood, ground
+dressing) as FBX files.
 
 Usage (from the repository root):
 
     Blender -b --python Tools/Blender/make_plants.py
     Blender -b --python Tools/Blender/make_plants.py -- --preview <directory>
+    Blender -b --python Tools/Blender/make_plants.py -- --only Grass,Reed
 
 Every run rebuilds all models from fixed seeds and overwrites
-Assets/Art/Scenery/Plants/<Name>.fbx. With --preview, two PNG renders
-(plants-preview.png, forest-preview.png) are also written to <directory>, which
-must be outside Assets/.
+Assets/Art/Scenery/Plants/<Name>.fbx. With --only, every model is still built
+and checked, but only the files whose name starts with one of the given
+prefixes are written. With --preview, four PNG renders (plants-preview.png,
+forest-preview.png, dressing-preview.png, meadow-preview.png) are also written
+to <directory>, which must be outside Assets/.
 
 Conventions the Unity side relies on:
   * one mesh object per file, named like the file, identity transform;
   * metres, Z up in Blender, origin at the centre of the trunk's foot (z = 0);
   * the trunk (or the bush body) continues ROOT_DEPTH below z = 0 so the model
-    still meets the ground on a slope;
+    still meets the ground on a slope; ground dressing is small and roots
+    shallower (see ROOT_DEPTHS), and a fallen log only sinks LOG_SINK;
+  * a fallen log lies along the X axis, centred on the origin;
   * triangles only, flat shading, outward normals, no UVs, no vertex colours;
-  * material slots named Trunk / Pine / Leaf / Snow; the game picks the final
-    tone per face itself.
+  * material slots named after swatches of the game's palette (the Swatch enum
+    in PaletteAtlas.cs: Trunk, Pine, Leaf, Snow, Alpine...); the game picks the
+    final tone per face itself.
 
 Written for Blender 5.x (tested with 5.3).
 """
@@ -25,23 +32,40 @@ Written for Blender 5.x (tested with 5.3).
 import math
 import os
 import random
+import re
 import sys
 
 import bpy
 from mathutils import Vector
 
 TAU = math.tau
+GOLDEN_ANGLE = math.pi * (3.0 - math.sqrt(5.0))
 ROOT_DEPTH = 0.6
+# How deep the families that do not go down to ROOT_DEPTH reach, by name prefix.
+ROOT_DEPTHS = {
+    "Grass": 0.25,
+    "Reed": 0.3,
+    "Stump": 0.4,
+    "Log": 0.1,
+}
+LOG_SINK = ROOT_DEPTHS["Log"]
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUTPUT_DIR = os.path.join(REPO_ROOT, "Assets", "Art", "Scenery", "Plants")
+SWATCH_SOURCE = os.path.join(REPO_ROOT, "Assets", "Scripts", "Gameplay", "PaletteAtlas.cs")
 
-# Slot order on every model follows this dictionary's order.
+# Slot order on every model follows this dictionary's order. Every name must be
+# a swatch of the game's palette; the colours only serve the previews.
 MATERIAL_COLORS = {
     "Trunk": "#6E4C36",
     "Pine": "#2F6B45",
     "Leaf": "#7BAA4B",
     "Snow": "#F4F8FB",
+    "Alpine": "#A3B062",       # dry grass, reed leaves
+    "ForestFloor": "#4E7838",  # moss
+    "Sand": "#D8CAA0",         # sawn wood
+    "Soil": "#9C6D47",         # torn, weathered wood
+    "Blossom": "#FAE69F",
 }
 
 # Inclusive triangle budgets, looked up by the first matching name prefix. They
@@ -53,6 +77,10 @@ TRIANGLE_BUDGETS = {
     "Broadleaf": (30, 44),
     "Bush": (12, 18),
     "Deadwood": (14, 22),
+    "Grass": (15, 30),
+    "Reed": (30, 60),
+    "Stump": (20, 50),
+    "Log": (36, 80),
 }
 
 
@@ -243,6 +271,48 @@ def add_mound(builder, rng, center, radius, height, sides, material, belly=True)
         builder.triangle(belly[j], foot[i], foot[j], material)
 
 
+def add_spike(builder, rng, foot, radius, tip, material):
+    """Grass blade or reed stem: three faces from a level, buried foot up to a point.
+
+    Returns the tip's vertex index.
+    """
+    base = add_ring(builder, foot[:2], radius, foot[2], 3, rng.uniform(0.0, TAU))
+    apex = builder.vertex(tip)
+    add_fan(builder, apex, base, material)
+    return apex
+
+
+def add_broken_branch(builder, origin, heading, rise, lengths, radius):
+    """Broken branch of a fallen trunk: a short three-sided prism that thins out
+    and ends in one slanted face, its open base inside the trunk (7 triangles).
+
+    lengths  how far each of the three edges runs before the break.
+    """
+    direction = Vector((math.cos(heading), math.sin(heading), rise)).normalized()
+    side = direction.orthogonal().normalized()
+    up = direction.cross(side)
+    start = Vector(origin)
+    spokes = [side * math.cos(TAU * i / 3) + up * math.sin(TAU * i / 3) for i in range(3)]
+    base = [builder.vertex(start + spoke * radius) for spoke in spokes]
+    end = [builder.vertex(start + spoke * radius * 0.6 + direction * length)
+           for spoke, length in zip(spokes, lengths)]
+    add_band(builder, base, end, "Trunk")
+    builder.triangle(end[0], end[1], end[2], "Trunk")
+
+
+def add_root(builder, heading, trunk_radius, top_z, reach, depth):
+    """Flared root: a ridge running from the side of a stump down into the ground.
+
+    Two faces only; the underside is underground and left open.
+    """
+    top = builder.vertex(polar((0.0, 0.0), heading, trunk_radius * 0.7, top_z))
+    left = builder.vertex(polar((0.0, 0.0), heading + 0.7, trunk_radius * 1.05, -depth))
+    right = builder.vertex(polar((0.0, 0.0), heading - 0.7, trunk_radius * 1.05, -depth))
+    toe = builder.vertex(polar((0.0, 0.0), heading, reach, -depth * 0.4))
+    builder.triangle(top, right, toe, "Trunk")
+    builder.triangle(top, toe, left, "Trunk")
+
+
 # --------------------------------------------------------------------------- #
 # Models
 # --------------------------------------------------------------------------- #
@@ -350,6 +420,188 @@ def build_deadwood(seed, height):
     return builder
 
 
+def build_grass(seed, height, spread, blades, flowers=0, width=0.12):
+    """Tuft of tall grass: spikes fanning out of one foot, the tallest in the middle.
+
+    blades   material of each blade, from the middle of the tuft outward.
+    flowers  how many thin upright stalks carry a flower head (4 triangles each)
+             on top of their 3; the first one sets the tuft's height.
+    width    how wide a blade is where it leaves the ground.
+    """
+    rng = random.Random(seed)
+    builder = MeshBuilder()
+    depth = ROOT_DEPTHS["Grass"]
+    turn = rng.uniform(0.0, TAU)
+
+    for i in range(flowers):
+        angle = turn + i * TAU / max(flowers, 1) + rng.uniform(-0.4, 0.4)
+        top_z = height if i == 0 else height * rng.uniform(0.8, 0.9)
+        head_radius = rng.uniform(0.075, 0.09)
+        foot = polar((0.0, 0.0), angle, spread * 0.06, -depth)
+        top = polar((0.0, 0.0), angle, spread * rng.uniform(0.12, 0.2), top_z)
+        add_spike(builder, rng, foot, width * 0.4, lerp3(foot, top, 0.97), "Alpine")
+        # The head: a cup standing on its point, closed by one face looking up.
+        cup = builder.vertex(lerp3(foot, top, (top_z - head_radius * 1.5 + depth) / (top_z + depth)))
+        rim = add_ring(builder, top[:2], head_radius, top_z, 3, rng.uniform(0.0, TAU))
+        for a in range(3):
+            builder.triangle(cup, rim[(a + 1) % 3], rim[a], "Blossom")
+        builder.triangle(rim[0], rim[1], rim[2], "Blossom")
+
+    count = len(blades)
+    for i, material in enumerate(blades):
+        share = i / (count - 1)  # 0 in the middle of the tuft, 1 on its rim
+        angle = turn + 1.0 + i * GOLDEN_ANGLE + rng.uniform(-0.25, 0.25)
+        tallest = i == 0 and flowers == 0
+        top_z = height if tallest else height * (0.95 - 0.42 * share) * rng.uniform(0.88, 1.08)
+        reach = spread * 0.5 * (1.0 if i == count - 1 else (0.22 + 0.78 * share) * rng.uniform(0.85, 1.0))
+        foot = polar((0.0, 0.0), angle, reach * 0.22, -depth)
+        # The foot is buried: widen it so the blade has its width at ground level.
+        radius = width * rng.uniform(0.85, 1.15) / math.sqrt(3.0) * (top_z + depth) / top_z
+        add_spike(builder, rng, foot, radius, polar((0.0, 0.0), angle + rng.uniform(-0.3, 0.3), reach, top_z),
+                  material)
+    return builder
+
+
+def build_reeds(seed, height, spread, stems, heads):
+    """Clump of lakeside reeds: thin upright stems, the tallest ones in the middle
+    carrying a dark cattail head (6 triangles), shorter leaning leaves around."""
+    rng = random.Random(seed)
+    builder = MeshBuilder()
+    depth = ROOT_DEPTHS["Reed"]
+    turn = rng.uniform(0.0, TAU)
+    for i in range(stems):
+        share = i / (stems - 1)
+        angle = turn + i * GOLDEN_ANGLE + rng.uniform(-0.3, 0.3)
+        headed = i < heads
+        top_z = height if i == 0 else height * (0.95 - 0.35 * share) * rng.uniform(0.9, 1.08)
+        foot = polar((0.0, 0.0), angle, spread * 0.5 * 0.6 * math.sqrt(share), -depth)
+        lean = top_z * (rng.uniform(0.02, 0.07) if headed else rng.uniform(0.08, 0.2))
+        tip = (foot[0] + math.cos(angle) * lean, foot[1] + math.sin(angle) * lean, top_z)
+        if i == stems - 1:
+            tip = polar((0.0, 0.0), angle, spread * 0.5, top_z)
+        material = "Leaf" if headed or i % 2 == 0 else "Alpine"
+        add_spike(builder, rng, foot, rng.uniform(0.055, 0.065) if headed else rng.uniform(0.065, 0.085),
+                  tip, material)
+        if not headed:
+            continue
+        # The head: a long diamond threaded on the stem, whose tip sticks out above it.
+        low = lerp3(foot, tip, (top_z * 0.58 + depth) / (top_z + depth))
+        middle = lerp3(foot, tip, (top_z * 0.7 + depth) / (top_z + depth))
+        high = builder.vertex(lerp3(foot, tip, (top_z * 0.9 + depth) / (top_z + depth)))
+        girdle = add_ring(builder, middle[:2], rng.uniform(0.085, 0.1), middle[2], 3, rng.uniform(0.0, TAU))
+        bottom = builder.vertex(low)
+        add_fan(builder, high, girdle, "Trunk")
+        for a in range(3):
+            builder.triangle(bottom, girdle[(a + 1) % 3], girdle[a], "Trunk")
+    return builder
+
+
+def build_stump(seed, height, trunk_radius, reach, roots, sides=6, snapped=False):
+    """Tree stump: a short tapered column, flared roots, and a pale top.
+
+    reach    how far the roots run from the axis.
+    snapped  False: sawn, a slightly tilted cut (Sand). True: broken off, the rim
+             a crown of splinters around a hollow (Soil).
+    """
+    rng = random.Random(seed)
+    builder = MeshBuilder()
+    depth = ROOT_DEPTHS["Stump"]
+    phase = rng.uniform(0.0, TAU)
+    foot = add_ring(builder, (0.0, 0.0), trunk_radius * 1.25, -depth, sides, phase)
+    splinter = rng.randrange(sides)
+    top = []
+    for i in range(sides):
+        if snapped:
+            tooth = (i - splinter) % 2 == 0
+            z = height if i == splinter else height * (rng.uniform(0.78, 0.95) if tooth else rng.uniform(0.56, 0.68))
+        else:
+            z = height - height * 0.16 * (1.0 - math.cos(TAU * (i - splinter) / sides)) / 2.0
+        top.append(builder.vertex(polar((0.0, 0.0), phase + TAU * i / sides,
+                                        trunk_radius * rng.uniform(0.82, 0.98), z)))
+    add_band(builder, foot, top, "Trunk")
+    if snapped:
+        add_fan(builder, builder.vertex((0.0, 0.0, height * 0.5)), top, "Soil")
+    else:
+        for i in range(1, sides - 1):
+            builder.triangle(top[0], top[i], top[i + 1], "Sand")
+
+    heading = rng.uniform(0.0, TAU)
+    for i in range(roots):
+        add_root(builder, heading + (i + rng.uniform(-0.22, 0.22)) * TAU / roots, trunk_radius,
+                 min(height * rng.uniform(0.4, 0.6), 0.36), reach if i == 0 else reach * rng.uniform(0.75, 0.95),
+                 depth)
+    return builder
+
+
+def build_log(seed, length, radius, sides, stubs, taper=0.75, bends=1, snapped=False, moss=False):
+    """Fallen trunk lying along X, centred on the origin, sunk LOG_SINK into the ground.
+
+    The butt end (-X, the thick one) is sawn; the other end is sawn too, or
+    snapped off into splinters around a hollow.
+    bends  rings between the two ends, each a little off the axis.
+    moss   an uneven patch of the thick end's top is overgrown.
+    """
+    rng = random.Random(seed)
+    builder = MeshBuilder()
+    # One face looks (almost) straight up: face 0, which is where moss grows.
+    phase = TAU / 4.0 - TAU / (2.0 * sides) + rng.uniform(-0.15, 0.15)
+    half = length / 2.0
+    stations = [-half] + [half * (2.0 * (k + 1) / (bends + 1) - 1.0 + rng.uniform(-0.15, 0.15))
+                          for k in range(bends)] + [half]
+
+    def girth(x):
+        return radius * (1.0 + (taper - 1.0) * (x + half) / length)
+
+    splinter = rng.randrange(sides)
+    rings, centers = [], []
+    for k, x in enumerate(stations):
+        end = k in (0, len(stations) - 1)
+        center = (x, 0.0 if end else rng.uniform(-0.14, 0.14), girth(x) - LOG_SINK)
+        ring = []
+        for i in range(sides):
+            angle = phase + TAU * i / sides
+            reach = girth(x) * rng.uniform(0.9, 1.08)
+            pull = rng.uniform(0.15, 0.7) if snapped and k == len(stations) - 1 and i != splinter else 0.0
+            ring.append(builder.vertex((x - pull, center[1] + math.cos(angle) * reach,
+                                        center[2] + math.sin(angle) * reach)))
+        rings.append(ring)
+        centers.append(center)
+
+    for k, (lower, upper) in enumerate(zip(rings, rings[1:])):
+        for i in range(sides):
+            j = (i + 1) % sides
+            # Moss: the top face of the first stretch, and half faces around it.
+            near = moss and (i == 0 and k <= 1 or i == 1 and k == 0)
+            far = moss and i == 0 and k == 0
+            builder.triangle(lower[i], lower[j], upper[j], "ForestFloor" if near else "Trunk")
+            builder.triangle(lower[i], upper[j], upper[i], "ForestFloor" if far else "Trunk")
+
+    butt = builder.vertex(centers[0])
+    for i in range(sides):
+        builder.triangle(butt, rings[0][(i + 1) % sides], rings[0][i], "Sand")
+    if snapped:
+        x, y, z = centers[-1]
+        add_fan(builder, builder.vertex((x - 0.75, y, z)), rings[-1], "Soil")
+    else:
+        add_fan(builder, builder.vertex(centers[-1]), rings[-1], "Sand")
+
+    # Broken branches, on alternating sides, never pointing into the ground.
+    side = rng.choice((-1.0, 1.0))
+    for k in range(stubs):
+        x = half * (2.0 * (k + 0.5) / stubs - 1.0) * 0.72 + rng.uniform(-0.3, 0.3)
+        heading = side * (TAU / 4.0 + rng.uniform(-0.6, 0.6))
+        reach = girth(x) + rng.uniform(0.25, 0.5)
+        add_broken_branch(builder, (x, 0.0, girth(x) - LOG_SINK), heading, rng.uniform(0.45, 1.6),
+                          [reach * share for share in (1.0, rng.uniform(0.7, 0.85), rng.uniform(0.8, 0.95))],
+                          rng.uniform(0.13, 0.17))
+        side = -side
+
+    # Settle the log: whatever the bark's bumps, its underside sinks exactly LOG_SINK.
+    drop = min(vertex[2] for vertex in builder.vertices) + LOG_SINK
+    builder.vertices = [(x, y, z - drop) for x, y, z in builder.vertices]
+    return builder
+
+
 def build_all():
     """Returns {name: MeshBuilder} in kit order."""
     return {
@@ -390,6 +642,28 @@ def build_all():
             ((-0.85, 0.5), 0.6, 0.85, 3, False),
         ]),
         "Deadwood_A": build_deadwood(seed=113, height=5.0),
+
+        # Ground dressing, stamped by the thousand: every triangle counts.
+        # Low, wide tuft of meadow grass.
+        "Grass_A": build_grass(seed=127, height=0.5, spread=0.7,
+                               blades=("Leaf", "Alpine", "Leaf", "Leaf", "Alpine", "Leaf", "Alpine", "Leaf")),
+        # Flowering tuft: two stalks with a pale head above a few blades.
+        "Grass_B": build_grass(seed=131, height=0.75, spread=0.6, flowers=2,
+                               blades=("Leaf", "Alpine", "Leaf", "Leaf", "Alpine")),
+        # Tall, dry and narrow.
+        "Grass_C": build_grass(seed=137, height=0.9, spread=0.5, width=0.11,
+                               blades=("Alpine", "Alpine", "Leaf", "Alpine", "Alpine", "Leaf", "Alpine", "Leaf",
+                                       "Alpine")),
+        "Reed_A": build_reeds(seed=139, height=1.6, spread=0.6, stems=7, heads=3),
+        "Reed_B": build_reeds(seed=149, height=2.2, spread=0.8, stems=10, heads=4),
+        # Wide and low, sawn off.
+        "Stump_A": build_stump(seed=151, height=0.5, trunk_radius=0.34, reach=0.6, roots=4),
+        # Thinner and taller, snapped by a storm.
+        "Stump_B": build_stump(seed=157, height=0.9, trunk_radius=0.29, reach=0.5, roots=3, snapped=True),
+        "Log_A": build_log(seed=163, length=5.0, radius=0.3, sides=6, stubs=3),
+        # Old and mossy, snapped at its thin end.
+        "Log_B": build_log(seed=167, length=6.6, radius=0.4, sides=5, stubs=4, taper=0.7, bends=2,
+                           snapped=True, moss=True),
     }
 
 
@@ -446,13 +720,29 @@ def describe(obj):
         raise ValueError(f"{name}: degenerate face")
     low_corner = [min(v.co[i] for v in mesh.vertices) for i in range(3)]
     high_corner = [max(v.co[i] for v in mesh.vertices) for i in range(3)]
-    if abs(low_corner[2] + ROOT_DEPTH) > 1e-4:
-        raise ValueError(f"{name}: lowest point is {low_corner[2]:.3f}, expected {-ROOT_DEPTH}")
+    root_depth = next((depth for prefix, depth in ROOT_DEPTHS.items() if name.startswith(prefix)), ROOT_DEPTH)
+    if abs(low_corner[2] + root_depth) > 1e-4:
+        raise ValueError(f"{name}: lowest point is {low_corner[2]:.3f}, expected {-root_depth}")
     faces = {slot.name: 0 for slot in obj.material_slots}
     for polygon in mesh.polygons:
         faces[obj.material_slots[polygon.material_index].name] += 1
     box = " ".join(f"{axis}[{low_corner[i]:.2f}, {high_corner[i]:.2f}]" for i, axis in enumerate("xyz"))
-    return f"{name:<13} {triangles:>3} tris  {box}  {faces}"
+    # Height and radius the way the game measures them: above the foot, around the origin.
+    radius = max(math.hypot(v.co[0], v.co[1]) for v in mesh.vertices)
+    return f"{name:<13} {triangles:>3} tris  h {high_corner[2]:.2f}  r {radius:.2f}  {box}  {faces}"
+
+
+def check_swatches():
+    """Every material slot must be named after a swatch, or the game's baker rejects the model."""
+    if not os.path.exists(SWATCH_SOURCE):
+        print(f"Swatch names not checked: {SWATCH_SOURCE} not found")
+        return
+    with open(SWATCH_SOURCE, encoding="utf-8") as source:
+        body = re.search(r"enum\s+Swatch\s*\{(.*?)\}", source.read(), re.DOTALL).group(1)
+    swatches = set(re.findall(r"^\s*(\w+)\s*,?\s*$", body, re.MULTILINE))
+    unknown = [name for name in MATERIAL_COLORS if name not in swatches]
+    if unknown:
+        raise ValueError(f"no swatch of the palette is called {unknown}")
 
 
 def export_fbx(obj, path):
@@ -585,6 +875,67 @@ def render_previews(directory, objects):
     for copy in copies:
         bpy.data.objects.remove(copy)
 
+    # Ground dressing contact sheet: logs at the back, then stumps and reeds, grass in
+    # front, each model seen from two sides, and a bush and a young pine for scale.
+    meadow = hex_to_linear_rgba("#7FA94E")
+    copies = []
+    rows = [
+        (9.5, 7.5, ["Log_A", "Log_B"]),
+        (6.5, 7.5, ["Log_A", "Log_B"]),
+        (2.4, 1.9, ["Stump_A", "Stump_A", "Stump_B", "Stump_B", "Reed_A", "Reed_A", "Reed_B", "Reed_B"]),
+        (0.0, 1.5, ["Grass_A", "Grass_A", "Grass_B", "Grass_B", "Grass_C", "Grass_C", "Bush_A"]),
+    ]
+    for row_index, (y, step, row) in enumerate(rows):
+        for column, name in enumerate(row):
+            x = (column - (len(row) - 1) / 2.0) * step
+            turned = column % 2 == 1 if row_index >= 2 else row_index == 1
+            copies.append(place_copy(objects[name], (x, y, 0.0), math.radians(160.0) if turned else 0.0))
+    copies.append(place_copy(objects["Pine_C"], (10.5, 4.0, 0.0)))
+    bpy.context.view_layer.update()
+    render_preview(os.path.join(directory, "dressing-preview.png"), copies,
+                   ground_rgba=meadow, yaw=0.0, resolution=(2400, 1500))
+    for copy in copies:
+        bpy.data.objects.remove(copy)
+
+    # Meadow by a lake: the dressing scattered at the scale and density the game shows it.
+    rng = random.Random(19)
+    lake_mesh = bpy.data.meshes.new("PreviewLake")
+    lake_mesh.from_pydata([polar((0.0, 0.0), TAU * i / 12, 9.0, 0.02) for i in range(12)], [], [tuple(range(12))])
+    lake_mesh.materials.append(make_material("PreviewLake", hex_to_linear_rgba("#4FB2C0")))
+    lake = bpy.data.objects.new("PreviewLake", lake_mesh)
+    lake.location = (-4.0, 26.0, 0.0)
+    bpy.context.scene.collection.objects.link(lake)
+    copies = [lake]
+
+    def scatter(names, count, area, keep=lambda x, y: True):
+        placed = 0
+        while placed < count:
+            x, y = rng.uniform(area[0], area[1]), rng.uniform(area[2], area[3])
+            if keep(x, y):
+                copies.append(place_copy(objects[rng.choice(names)], (x, y, 0.0), rng.uniform(0.0, TAU),
+                                         rng.uniform(0.85, 1.2)))
+                placed += 1
+
+    def shore(x, y):
+        return 9.0 < math.hypot(x + 4.0, y - 26.0) < 10.6
+
+    def dry(x, y):
+        return math.hypot(x + 4.0, y - 26.0) > 9.6
+
+    scatter(["Reed_A", "Reed_B"], 26, (-14.0, 8.0, 14.0, 26.0), shore)
+    scatter(["Grass_A", "Grass_B", "Grass_C"], 110, (-14.0, 14.0, 0.0, 22.0), dry)
+    scatter(["Stump_A", "Stump_B"], 5, (2.0, 13.0, 2.0, 12.0), dry)
+    for name, location, yaw in [("Log_A", (6.0, 5.0, 0.0), 0.5), ("Log_B", (-6.5, 6.5, 0.0), 2.6),
+                                ("Log_A", (10.5, 14.0, 0.0), 1.9), ("Pine_B", (11.0, 9.0, 0.0), 0.0),
+                                ("Pine_C", (-11.0, 3.0, 0.0), 1.0), ("Pine_A", (13.0, 19.0, 0.0), 2.0),
+                                ("Bush_A", (1.0, 3.0, 0.0), 0.3), ("Broadleaf_A", (-13.0, 12.0, 0.0), 0.0)]:
+        copies.append(place_copy(objects[name], location, yaw))
+    bpy.context.view_layer.update()
+    render_preview(os.path.join(directory, "meadow-preview.png"), copies,
+                   ground_rgba=meadow, yaw=0.0, resolution=(2000, 1500))
+    for copy in copies:
+        bpy.data.objects.remove(copy)
+
 
 # --------------------------------------------------------------------------- #
 
@@ -592,16 +943,21 @@ def render_previews(directory, objects):
 def main():
     arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     preview_directory = arguments[arguments.index("--preview") + 1] if "--preview" in arguments else None
+    only = tuple(arguments[arguments.index("--only") + 1].split(",")) if "--only" in arguments else None
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materials = {name: make_material(name, hex_to_linear_rgba(color)) for name, color in MATERIAL_COLORS.items()}
     objects = {name: make_object(name, builder, materials) for name, builder in build_all().items()}
 
+    check_swatches()
     report = [describe(obj) for obj in objects.values()]  # raises before anything is written
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    for name, obj in objects.items():
-        export_fbx(obj, os.path.join(OUTPUT_DIR, name + ".fbx"))
+    written = [name for name in objects if only is None or name.startswith(only)]
+    for name in written:
+        export_fbx(objects[name], os.path.join(OUTPUT_DIR, name + ".fbx"))
     print("\n".join(["", "Plant kit:"] + report))
+    if only is not None:
+        print(f"Written: {', '.join(written) or 'nothing'}")
 
     if preview_directory:
         render_previews(preview_directory, objects)

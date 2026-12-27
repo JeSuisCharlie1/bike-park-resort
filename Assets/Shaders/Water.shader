@@ -73,6 +73,7 @@ Shader "Bike Park Resort/Water"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -114,7 +115,8 @@ Shader "Bike Park Resort/Water"
                 colour = lerp(colour, half3(1.0, 1.0, 1.0), _FallWhite * falling * step(0.45, beat));
 
                 float3 normal = FacetNormal(input.positionWS);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                // The sun comes with the land's shadows and the clouds' on it.
+                Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS), input.positionWS, half4(1.0, 1.0, 1.0, 1.0));
                 half3 sunlight = sun.color * (sun.distanceAttenuation * sun.shadowAttenuation);
                 half3 lit = colour * (sunlight * saturate(dot(normal, sun.direction)) + SampleSH(normal));
 
