@@ -1,0 +1,19 @@
+{
+    "name": "BikeParkResort.Tests.PlayMode",
+    "rootNamespace": "BikeParkResort.Tests",
+    "references": [
+        "BikeParkResort.Gameplay",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

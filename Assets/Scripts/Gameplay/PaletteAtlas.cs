@@ -1,0 +1,79 @@
+using UnityEngine;
+
+namespace BikeParkResort.Gameplay
+{
+    /// <summary>A kind of surface a low-poly face can be painted as. One row of the atlas each.</summary>
+    public enum Swatch
+    {
+        Meadow,
+        ForestFloor,
+        Alpine,
+        Rock,
+        Sand,
+        Soil,
+        Bedrock,
+        Trunk,
+        Pine,
+        Leaf,
+        /// <summary>The accent colour: markers and anything the player is placing.</summary>
+        Marker,
+    }
+
+    /// <summary>
+    /// Packs the palette into a tiny texture, one dark-to-light ramp per swatch. A face gives
+    /// the same texture coordinate to its three corners, so it gets one flat colour, and every
+    /// low-poly mesh in the game shares a single material.
+    /// </summary>
+    public static class PaletteAtlas
+    {
+        // In the order of the Swatch enum.
+        static readonly (Color dark, Color light)[] Ramps =
+        {
+            (Palette.MeadowDark, Palette.MeadowLight),
+            (Palette.ForestFloorDark, Palette.ForestFloorLight),
+            (Palette.AlpineDark, Palette.AlpineLight),
+            (Palette.RockDark, Palette.RockLight),
+            (Palette.SandDark, Palette.SandLight),
+            (Palette.SoilDark, Palette.SoilLight),
+            (Palette.BedrockDark, Palette.BedrockLight),
+            (Palette.TrunkDark, Palette.TrunkLight),
+            (Palette.PineDark, Palette.PineLight),
+            (Palette.LeafDark, Palette.LeafLight),
+            (Palette.AccentDark, Palette.Accent),
+        };
+
+        /// <summary>Where a swatch sits in the atlas. Shade: 0 is its darkest tone, 1 its lightest.</summary>
+        public static Vector2 Uv(Swatch swatch, float shade)
+        {
+            // Texel centres are at a quarter and three quarters: bilinear filtering blends between them.
+            return new Vector2(0.25f + 0.5f * Mathf.Clamp01(shade), ((int)swatch + 0.5f) / Ramps.Length);
+        }
+
+        public static Texture2D CreateTexture()
+        {
+            var texture = new Texture2D(2, Ramps.Length, TextureFormat.RGBA32, mipChain: false) { name = "PaletteAtlas" };
+            Paint(texture);
+            return texture;
+        }
+
+        /// <summary>Repaints an existing atlas after the palette changed.</summary>
+        public static void Paint(Texture2D texture)
+        {
+            if (texture.width != 2 || texture.height != Ramps.Length)
+            {
+                texture.Reinitialize(2, Ramps.Length, TextureFormat.RGBA32, hasMipMap: false);
+            }
+
+            // No mipmaps and a clamped edge: a smaller mip would bleed one swatch into the next.
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            for (int row = 0; row < Ramps.Length; row++)
+            {
+                texture.SetPixel(0, row, Ramps[row].dark);
+                texture.SetPixel(1, row, Ramps[row].light);
+            }
+
+            texture.Apply(updateMipmaps: false);
+        }
+    }
+}

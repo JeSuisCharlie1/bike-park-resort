@@ -1,0 +1,13 @@
+{
+    "name": "BikeParkResort.Editor",
+    "rootNamespace": "BikeParkResort.Editor",
+    "references": [
+        "BikeParkResort.Gameplay",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}
