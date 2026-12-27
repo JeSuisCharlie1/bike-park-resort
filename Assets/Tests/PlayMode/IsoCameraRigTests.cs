@@ -18,7 +18,7 @@ namespace BikeParkResort.Tests
 
         Keyboard keyboard;
         Mouse mouse;
-        Hill hill;
+        Mountain mountain;
         IsoCameraRig rig;
         Camera cam;
 
@@ -29,11 +29,12 @@ namespace BikeParkResort.Tests
             keyboard = InputSystem.AddDevice<Keyboard>();
             mouse = InputSystem.AddDevice<Mouse>();
             yield return SceneManager.LoadSceneAsync(Resort);
-            hill = Object.FindAnyObjectByType<Hill>();
+            mountain = Object.FindAnyObjectByType<Mountain>();
             rig = Object.FindAnyObjectByType<IsoCameraRig>();
             cam = Camera.main;
-            Assert.That(hill, Is.Not.Null);
+            Assert.That(mountain, Is.Not.Null);
             Assert.That(rig, Is.Not.Null);
+            TestMountain.MakeOn(mountain);
             // Park the pointer in the middle of the view: a zoom then leaves the focus where it is.
             Set(mouse.position, cam.pixelRect.center);
             yield return null;
@@ -52,7 +53,7 @@ namespace BikeParkResort.Tests
             yield return LoadResort();
 
             Assert.That(cam.orthographic, Is.True);
-            foreach (Vector3 point in hill.Outline())
+            foreach (Vector3 point in mountain.Outline())
             {
                 Vector3 seen = cam.WorldToViewportPoint(point);
                 Assert.That(seen.x, Is.InRange(0f, 1f), $"{point} is off the side of the view");
@@ -74,7 +75,7 @@ namespace BikeParkResort.Tests
             yield return Hold(keyboard.wKey, 0.4f);
             Vector3 away = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
             Assert.That(Vector3.Dot(rig.transform.position - afterRight, away), Is.GreaterThan(10f), "W slides the view away from the player");
-            Assert.That(rig.transform.position.y, Is.EqualTo(hill.HeightAt(rig.transform.position.x, rig.transform.position.z)).Within(1.5f),
+            Assert.That(rig.transform.position.y, Is.EqualTo(mountain.HeightAt(rig.transform.position.x, rig.transform.position.z)).Within(1.5f),
                 "the view looks at a point on the ground");
         }
 
@@ -85,7 +86,7 @@ namespace BikeParkResort.Tests
 
             yield return Hold(keyboard.dKey, 3f);
 
-            float half = hill.Shape.HalfSize;
+            float half = mountain.Shape.HalfSize;
             Assert.That(Mathf.Abs(rig.transform.position.x), Is.LessThanOrEqualTo(half + 0.01f));
             Assert.That(Mathf.Abs(rig.transform.position.z), Is.LessThanOrEqualTo(half + 0.01f));
         }

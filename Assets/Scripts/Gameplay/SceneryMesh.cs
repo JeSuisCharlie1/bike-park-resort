@@ -3,56 +3,59 @@ using UnityEngine;
 namespace BikeParkResort.Gameplay
 {
     /// <summary>
-    /// Dresses the land with pines, broadleaf trees and boulders, all in one mesh. Woods grow
-    /// where the hill's forest density is high, pines take over with altitude, and the summit,
-    /// the shore and the base station's clearing stay open, as does any ground the resort has cleared.
+    /// Dresses a piece of the land with pines, broadleaf trees and boulders, all in one mesh.
+    /// Woods grow where the mountain is wooded, pines take over with altitude, and the
+    /// heights, the cliffs, the shore, the stream and the base station stay open, as does any
+    /// ground the resort has cleared.
+    /// Every tree and boulder has its own place on a grid over the whole land and its own
+    /// dice: building one piece again, or felling a tree, changes nothing around it.
     /// </summary>
     static class SceneryMesh
     {
-        const float TreeSpacing = 6f;
-        const float RockSpacing = 13f;
+        const float TreeSpacing = 6.5f;
+        const float RockSpacing = 14f;
         const float EdgeMargin = 4f;
-        // Trees thin out towards this share of the peak's height and stop there.
-        const float TreeLine = 0.88f;
+        // Trees thin out towards this share of the way up the mountain and stop there.
+        const float TreeLine = 0.86f;
         const float SteepestTreeSlope = 0.82f;
 
+        /// <param name="area">The piece of land to dress, in metres across the ground.</param>
         /// <param name="isCleared">Whether a place has been cleared, by a trail for instance: nothing stands there.</param>
-        public static Mesh Build(in HillShape shape, int seed, System.Func<float, float, bool> isCleared)
+        public static Mesh Build(MountainShape shape, int seed, Rect area, System.Func<float, float, bool> isCleared)
         {
-            var random = new System.Random(seed * 31 + 7);
             var mesh = new LowPolyMeshBuilder();
-            PlantTrees(mesh, shape, random, isCleared);
-            ScatterRocks(mesh, shape, random, isCleared);
+            PlantTrees(mesh, shape, seed, area, isCleared);
+            ScatterRocks(mesh, shape, seed, area, isCleared);
             return mesh.ToMesh("Scenery");
         }
 
-        static void PlantTrees(LowPolyMeshBuilder mesh, in HillShape shape, System.Random random, System.Func<float, float, bool> isCleared)
+        static void PlantTrees(LowPolyMeshBuilder mesh, MountainShape shape, int seed, Rect area, System.Func<float, float, bool> isCleared)
         {
             float reach = shape.HalfSize - EdgeMargin;
-            for (float gridZ = -reach; gridZ < reach; gridZ += TreeSpacing)
+            float loneTrees = 0.015f + 0.03f * shape.Settings.Forest;
+            for (int j = Mathf.CeilToInt(area.yMin / TreeSpacing); j * TreeSpacing < area.yMax; j++)
             {
-                for (float gridX = -reach; gridX < reach; gridX += TreeSpacing)
+                for (int i = Mathf.CeilToInt(area.xMin / TreeSpacing); i * TreeSpacing < area.xMax; i++)
                 {
-                    // Draw every number up front, and give each tree its own dice for its shape:
-                    // a tree that is not planted, or is felled later, must not change the others.
-                    float x = gridX + Range(random, 0f, TreeSpacing);
-                    float z = gridZ + Range(random, 0f, TreeSpacing);
-                    float luck = (float)random.NextDouble();
-                    float kind = (float)random.NextDouble();
-                    float scale = Range(random, 1f, 1.7f);
-                    float turn = Range(random, 0f, Mathf.PI * 2f);
-                    float shade = Range(random, 0.1f, 0.6f);
-                    var dice = new System.Random(random.Next());
+                    var dice = new System.Random(Dice(seed, i, j, 1));
+                    float x = (i + (float)dice.NextDouble()) * TreeSpacing;
+                    float z = (j + (float)dice.NextDouble()) * TreeSpacing;
+                    if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) continue;
+
+                    float luck = (float)dice.NextDouble();
+                    float kind = (float)dice.NextDouble();
+                    float scale = Range(dice, 1f, 1.7f);
+                    float turn = Range(dice, 0f, Mathf.PI * 2f);
+                    float shade = Range(dice, 0.1f, 0.6f);
 
                     float height = shape.Height(x, z);
-                    float altitude = height / shape.PeakHeight;
-                    if (height < shape.WaterLevel + 1.5f || shape.IsBaseClearing(x, z) || isCleared(x, z)) continue;
-                    if (shape.Normal(x, z).y < SteepestTreeSlope) continue;
+                    float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, height);
+                    if (height < MountainShape.WaterLevel + 1.5f || shape.IsKeptOpen(x, z) || isCleared(x, z)) continue;
 
                     // Thick in the woods, with the odd lone tree in the meadows.
-                    float chance = Mathf.Max(0.03f, Mathf.Clamp01((shape.ForestDensity(x, z) - 0.46f) * 6f));
-                    chance *= Mathf.Clamp01((TreeLine - altitude) * 6f);
+                    float chance = Mathf.Max(loneTrees, shape.Woodland(x, z)) * Mathf.Clamp01((TreeLine - altitude) * 6f);
                     if (luck > chance) continue;
+                    if (shape.Normal(x, z).y < SteepestTreeSlope) continue;
 
                     var foot = new Vector3(x, height - 0.2f, z);
                     if (kind < Mathf.Lerp(0.2f, 0.95f, Mathf.Clamp01(altitude * 1.4f))) Pine(mesh, dice, foot, scale, turn, shade);
@@ -61,31 +64,46 @@ namespace BikeParkResort.Gameplay
             }
         }
 
-        static void ScatterRocks(LowPolyMeshBuilder mesh, in HillShape shape, System.Random random, System.Func<float, float, bool> isCleared)
+        static void ScatterRocks(LowPolyMeshBuilder mesh, MountainShape shape, int seed, Rect area, System.Func<float, float, bool> isCleared)
         {
             float reach = shape.HalfSize - EdgeMargin;
-            for (float gridZ = -reach; gridZ < reach; gridZ += RockSpacing)
+            for (int j = Mathf.CeilToInt(area.yMin / RockSpacing); j * RockSpacing < area.yMax; j++)
             {
-                for (float gridX = -reach; gridX < reach; gridX += RockSpacing)
+                for (int i = Mathf.CeilToInt(area.xMin / RockSpacing); i * RockSpacing < area.xMax; i++)
                 {
-                    float x = gridX + Range(random, 0f, RockSpacing);
-                    float z = gridZ + Range(random, 0f, RockSpacing);
-                    float luck = (float)random.NextDouble();
-                    float radius = Range(random, 1.2f, 3.2f);
-                    float turn = Range(random, 0f, Mathf.PI * 2f);
-                    float shade = Range(random, 0.2f, 0.8f);
-                    var dice = new System.Random(random.Next());
+                    var dice = new System.Random(Dice(seed, i, j, 2));
+                    float x = (i + (float)dice.NextDouble()) * RockSpacing;
+                    float z = (j + (float)dice.NextDouble()) * RockSpacing;
+                    if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) continue;
+
+                    float luck = (float)dice.NextDouble();
+                    float radius = Range(dice, 1.2f, 3.2f);
+                    float turn = Range(dice, 0f, Mathf.PI * 2f);
+                    float shade = Range(dice, 0.2f, 0.8f);
 
                     float height = shape.Height(x, z);
-                    if (height < shape.WaterLevel + 0.3f || shape.IsBaseClearing(x, z) || isCleared(x, z)) continue;
+                    float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, height);
+                    if (height < MountainShape.WaterLevel + 0.3f || shape.IsKeptOpen(x, z) || isCleared(x, z)) continue;
 
-                    // Boulders gather on steep ground and near the summit.
+                    // Boulders gather on steep ground and near the heights.
                     float steepness = 1f - shape.Normal(x, z).y;
-                    float chance = 0.03f + steepness * 0.9f + 0.6f * Mathf.Clamp01(height / shape.PeakHeight - 0.75f);
+                    float chance = 0.02f + steepness * 0.9f + 0.6f * Mathf.Clamp01(altitude - 0.75f);
                     if (luck > chance) continue;
 
                     Blob(mesh, dice, new Vector3(x, height - radius * 0.25f, z), radius, radius * 1.1f, 5, turn, Swatch.Rock, shade, 0.35f);
                 }
+            }
+        }
+
+        /// <summary>The seed of one grid cell's dice. Cells next to each other get unrelated dice.</summary>
+        static int Dice(int seed, int i, int j, int kind)
+        {
+            unchecked
+            {
+                int hash = seed * 73856093 ^ i * 19349663 ^ j * 83492791 ^ kind * 2654435;
+                hash ^= hash >> 13;
+                hash *= 1274126177;
+                return hash ^ (hash >> 16);
             }
         }
 

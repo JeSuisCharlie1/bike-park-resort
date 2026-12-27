@@ -11,7 +11,7 @@ using UnityEngine.TestTools;
 namespace BikeParkResort.Tests
 {
     /// <summary>
-    /// Builds trails on the resort's hill and watches the rider each one gets: where they
+    /// Builds trails on the resort's mountain and watches the rider each one gets: where they
     /// ride, how fast, and what they do about slopes and turns.
     /// </summary>
     public sealed class RiderTests : InputTestFixture
@@ -24,15 +24,15 @@ namespace BikeParkResort.Tests
         // In m/s²: about the hardest a mountain bike brakes on dirt.
         const float HardBraking = 8f;
 
-        // From below the summit down the open front of the hill to the meadow, with a few bends.
-        static readonly Vector2[] Descent = { new(44f, 44f), new(18f, 38f), new(8f, 8f), new(-22f, 5f), new(-30f, -30f), new(-60f, -55f) };
-        // Across the slope, then sharply back down it.
-        static readonly Vector2[] Switchback = { new(30f, 25f), new(-5f, 30f), new(-10f, -15f) };
-        // Along the level meadow by the base station.
-        static readonly Vector2[] Level = { new(-110f, -90f), new(-70f, -72f) };
+        // Down the middle of the mountain's open slope, with a few bends.
+        Vector2[] descent;
+        // Down the slope at a slant one way, then sharply back the other way.
+        Vector2[] switchback;
+        // Across the level ground of the base station.
+        Vector2[] level;
 
         readonly List<Moment> ride = new();
-        Hill hill;
+        Mountain mountain;
         TrailNetwork network;
         Riders riders;
         Rider rider;
@@ -46,13 +46,36 @@ namespace BikeParkResort.Tests
             InputSystem.AddDevice<Keyboard>();
             InputSystem.AddDevice<Mouse>();
             yield return SceneManager.LoadSceneAsync(Resort);
-            hill = Object.FindAnyObjectByType<Hill>();
+            mountain = Object.FindAnyObjectByType<Mountain>();
             network = Object.FindAnyObjectByType<TrailNetwork>();
             riders = Object.FindAnyObjectByType<Riders>();
             Assert.That(riders, Is.Not.Null);
+            TestMountain.MakeOn(mountain);
+            LayOutTrails();
             yield return null;
             Time.timeScale = FastMotion;
         }
+
+        void LayOutTrails()
+        {
+            MountainShape shape = mountain.Shape;
+            Vector2 OnSlope(float share) => Flat(shape.OpenSlope[Mathf.RoundToInt(share * (shape.OpenSlope.Count - 1))]);
+
+            Vector2 down = (OnSlope(0.6f) - OnSlope(0.4f)).normalized;
+            var across = new Vector2(-down.y, down.x);
+            descent = new[] { OnSlope(0.3f), OnSlope(0.38f) + across * 16f, OnSlope(0.46f), OnSlope(0.55f) - across * 18f, OnSlope(0.64f), OnSlope(0.72f) + across * 12f };
+
+            Vector2 corner = OnSlope(0.5f);
+            Vector2 arriving = (down + across).normalized;
+            Vector2 leaving = (down - across * 1.1f).normalized;
+            // A long straight run-up, so the rider comes into the corner fast.
+            switchback = new[] { corner - arriving * 75f, corner - arriving * 32f, corner, corner + leaving * 45f };
+
+            Vector2 station = Flat(shape.BaseStation);
+            level = new[] { station + new Vector2(-24f, -10f), station + new Vector2(20f, 8f) };
+        }
+
+        static Vector2 Flat(Vector3 point) => new(point.x, point.z);
 
         public override void TearDown()
         {
@@ -69,11 +92,11 @@ namespace BikeParkResort.Tests
             Assert.That(riders.All, Is.Empty, "no trail, no rider");
 
             // Drawn from the bottom up: the rider still starts at the top.
-            yield return RideDown(Descent.Reverse().ToArray());
+            yield return RideDown(descent.Reverse().ToArray());
 
             Vector3 top = trail.PointAt(trail.Length);
             Vector3 bottom = trail.PointAt(0f);
-            Assert.That(top.y, Is.GreaterThan(bottom.y + 30f), "the test trail comes down the hill");
+            Assert.That(top.y, Is.GreaterThan(bottom.y + 30f), "the test trail comes down the mountain");
             Assert.That(Vector3.Distance(ride[0].Position, top), Is.LessThan(0.5f), "starts at the top");
             Assert.That(ride[0].Speed, Is.LessThan(1f), "starts from a standstill");
             Assert.That(Vector3.Distance(rider.transform.position, bottom), Is.LessThan(0.5f), "ends at the bottom");
@@ -91,7 +114,7 @@ namespace BikeParkResort.Tests
         {
             yield return LoadResort();
 
-            yield return RideDown(Descent);
+            yield return RideDown(descent);
 
             float fastest = ride.Max(moment => moment.Speed);
             Assert.That(fastest, Is.GreaterThan(rider.CruiseSpeed * 2f), "the slope gives far more speed than pedalling does");
@@ -104,7 +127,7 @@ namespace BikeParkResort.Tests
         {
             yield return LoadResort();
 
-            yield return RideDown(Switchback);
+            yield return RideDown(switchback);
 
             Moment tightest = ride.OrderByDescending(moment => Mathf.Abs(moment.Curvature)).First();
             Assert.That(1f / Mathf.Abs(tightest.Curvature), Is.LessThan(12f), "the test trail has a tight turn, in metres of radius");
@@ -126,7 +149,7 @@ namespace BikeParkResort.Tests
         {
             yield return LoadResort();
 
-            yield return RideDown(Switchback);
+            yield return RideDown(switchback);
 
             int index = ride.IndexOf(ride.OrderByDescending(moment => Mathf.Abs(moment.Curvature)).First());
             Moment before = ride[index - 1];
@@ -144,7 +167,7 @@ namespace BikeParkResort.Tests
         {
             yield return LoadResort();
 
-            yield return RideDown(Level);
+            yield return RideDown(level);
 
             Assert.That(Mathf.Abs(trail.PointAt(0f).y - trail.PointAt(trail.Length).y), Is.LessThan(1f), "the test trail is level");
             Assert.That(ride.Max(moment => moment.Speed), Is.EqualTo(rider.CruiseSpeed).Within(0.5f), "no slope to help: the rider's own cruising speed");
@@ -154,7 +177,7 @@ namespace BikeParkResort.Tests
         public IEnumerator Starts_again_from_the_top_after_a_rest()
         {
             yield return LoadResort();
-            yield return RideDown(Level);
+            yield return RideDown(level);
             Vector3 top = ride[0].Position;
             float arrival = Time.time;
 
@@ -171,10 +194,10 @@ namespace BikeParkResort.Tests
             Assert.That(riders.All, Has.Count.EqualTo(1), "the same rider, not a new one");
         }
 
-        /// <summary>Builds a trail through places on the hill and watches its rider all the way down.</summary>
+        /// <summary>Builds a trail through places on the mountain and watches its rider all the way down.</summary>
         IEnumerator RideDown(Vector2[] line)
         {
-            trail = network.Build(line.Select(spot => new Vector3(spot.x, hill.HeightAt(spot.x, spot.y), spot.y)).ToArray());
+            trail = network.Build(line.Select(spot => new Vector3(spot.x, mountain.HeightAt(spot.x, spot.y), spot.y)).ToArray());
             Assert.That(trail, Is.Not.Null);
             Assert.That(riders.All, Has.Count.EqualTo(1), "a new trail gets its rider");
             rider = riders.All[0];

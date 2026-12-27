@@ -31,11 +31,22 @@ namespace BikeParkResort.Gameplay
         void OnEnable()
         {
             network.TrailBuilt += SendRider;
+            network.Cleared += SendEveryoneHome;
         }
 
         void OnDisable()
         {
             network.TrailBuilt -= SendRider;
+            network.Cleared -= SendEveryoneHome;
+        }
+
+        /// <summary>The trails are gone, and their riders with them.</summary>
+        void SendEveryoneHome()
+        {
+            // Nobody is waiting to ride again either.
+            StopAllCoroutines();
+            foreach (Rider rider in riders) Destroy(rider.gameObject);
+            riders.Clear();
         }
 
         void OnDestroy()

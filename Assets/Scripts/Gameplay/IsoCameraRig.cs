@@ -13,16 +13,16 @@ namespace BikeParkResort.Gameplay
     /// </summary>
     public sealed class IsoCameraRig : MonoBehaviour
     {
+        const float StandoffMargin = 20f;
+
         [SerializeField] Camera cam;
-        [SerializeField] Hill hill;
+        [SerializeField] Mountain mountain;
 
         [Header("Framing")]
         [Tooltip("Downward tilt, in degrees. 35.26 is true isometric, 30 the classic game look.")]
         [SerializeField, Range(20f, 60f)] float pitch = 35f;
-        [Tooltip("Heading at the start, in degrees. 45 looks north-east, up the hill.")]
+        [Tooltip("Heading at the start, in degrees. 45 looks north-east, up the mountain.")]
         [SerializeField] float startYaw = 45f;
-        [Tooltip("How far back the camera sits from the point it looks at, in metres. The view is orthographic: this only has to clear the land.")]
-        [SerializeField] float distance = 360f;
 
         [Header("Zoom")]
         [Tooltip("Half the height of the closest view, in metres.")]
@@ -83,11 +83,14 @@ namespace BikeParkResort.Gameplay
         void OnEnable()
         {
             foreach (InputAction action in Actions()) action.Enable();
+            // A new mountain is looked at afresh.
+            if (mountain != null) mountain.Rebuilt += SnapToStart;
         }
 
         void OnDisable()
         {
             foreach (InputAction action in Actions()) action.Disable();
+            if (mountain != null) mountain.Rebuilt -= SnapToStart;
         }
 
         void OnDestroy()
@@ -97,11 +100,14 @@ namespace BikeParkResort.Gameplay
 
         void Start() => SnapToStart();
 
-        /// <summary>Puts the view back where a game starts: the whole resort in frame, looking up the hill.</summary>
+        /// <summary>The far end of the widest view, in metres from the camera. Shadows have to reach that far.</summary>
+        public float LongestSight => 2f * (NearestLand() + StandoffMargin);
+
+        /// <summary>Puts the view back where a game starts: the whole resort in frame, looking up the mountain.</summary>
         public void SnapToStart()
         {
             targetYaw = yaw = startYaw;
-            Frame(hill.Outline());
+            Frame(mountain.Outline());
             Apply();
         }
 
@@ -177,7 +183,7 @@ namespace BikeParkResort.Gameplay
             float scroll = scrollAction.ReadValue<Vector2>().y;
             if (scroll != 0f) Zoom(scroll, right, forward, foreshortening);
 
-            float reach = hill != null ? hill.Shape.HalfSize : 0f;
+            float reach = mountain != null ? mountain.Shape.HalfSize : 0f;
             targetFocus.x = Mathf.Clamp(targetFocus.x, -reach, reach);
             targetFocus.z = Mathf.Clamp(targetFocus.z, -reach, reach);
 
@@ -210,12 +216,41 @@ namespace BikeParkResort.Gameplay
         void Apply()
         {
             Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+            float standoff = Standoff(size);
             transform.position = focus;
-            cam.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * distance, rotation);
+            cam.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * standoff, rotation);
             cam.orthographicSize = size;
+            // No further than the view needs: shadows are sharper when they have less depth to cover.
+            cam.farClipPlane = 2f * standoff;
         }
 
-        float GroundHeight(Vector3 point) => hill != null ? hill.HeightAt(point.x, point.z) : 0f;
+        /// <summary>
+        /// How far back the camera sits from the point it looks at, in metres. The view is
+        /// orthographic, so this changes nothing in the picture: it only has to keep the whole
+        /// of what is in view in front of the camera, from the nearest treetop at the bottom of
+        /// the screen to the foot of the block at the top, and as far again behind the point.
+        /// </summary>
+        float Standoff(float viewSize)
+        {
+            float tilt = pitch * Mathf.Deg2Rad;
+            float relief = mountain != null ? mountain.Relief : 0f;
+            float lowestInView = (viewSize * Mathf.Cos(tilt) + relief) / Mathf.Sin(tilt);
+            // A tall, narrow view shows sky below the land: there is no need to back away for it.
+            return Mathf.Min(lowestInView, NearestLand()) + StandoffMargin;
+        }
+
+        /// <summary>
+        /// How far towards the camera the land can reach from the point looked at, in metres:
+        /// its far corner, treetops included.
+        /// </summary>
+        float NearestLand()
+        {
+            if (mountain == null || mountain.Shape == null) return 0f;
+            float tilt = pitch * Mathf.Deg2Rad;
+            return mountain.Shape.Size * Mathf.Sqrt(2f) * Mathf.Cos(tilt) + mountain.Relief * Mathf.Sin(tilt);
+        }
+
+        float GroundHeight(Vector3 point) => mountain != null ? mountain.HeightAt(point.x, point.z) : 0f;
 
         InputAction[] Actions() => new[]
         {
