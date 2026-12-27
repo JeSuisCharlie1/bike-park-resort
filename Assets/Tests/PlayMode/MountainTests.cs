@@ -96,6 +96,20 @@ namespace BikeParkResort.Tests
         }
 
         [UnityTest]
+        public IEnumerator Grows_reeds_in_the_shallows_of_the_lake()
+        {
+            yield return LoadResort();
+
+            mountain.Generate(21, Settings(0.5f, WaterFeatures.Lake));
+            yield return null;
+            Assert.That(ReedCorners(), Is.GreaterThan(300), "reed beds along the shore, their feet in the water");
+
+            mountain.Generate(21, Settings(0.5f, WaterFeatures.None));
+            yield return null;
+            Assert.That(ReedCorners(), Is.Zero, "no lake, no reeds");
+        }
+
+        [UnityTest]
         public IEnumerator Lays_still_water_in_the_lake_and_running_water_down_the_stream()
         {
             yield return LoadResort();
@@ -159,6 +173,7 @@ namespace BikeParkResort.Tests
             {
                 SceneryKit.Pine, SceneryKit.SnowyPine, SceneryKit.Broadleaf, SceneryKit.Bush, SceneryKit.Deadwood,
                 SceneryKit.Boulder, SceneryKit.Block, SceneryKit.Spire, SceneryKit.Slab,
+                SceneryKit.Grass, SceneryKit.Reed, SceneryKit.Stump, SceneryKit.Log,
             };
             foreach (string family in families) Assert.That(kit.Family(family), Is.Not.Empty, family);
 
@@ -175,10 +190,10 @@ namespace BikeParkResort.Tests
             // A rugged mountain has more rock standing on it than a gentle one.
             mountain.Generate(TestMountain.Seed, new MountainSettings { Summits = 2, Relief = 0f, Forest = 0f, Water = WaterFeatures.None });
             yield return null;
-            int gentle = SceneryVertices();
+            int gentle = StillVertices();
             mountain.Generate(TestMountain.Seed, new MountainSettings { Summits = 2, Relief = 1f, Forest = 0f, Water = WaterFeatures.None });
             yield return null;
-            Assert.That(SceneryVertices(), Is.GreaterThan(gentle * 5 / 4), "blocks of rock along the cliffs");
+            Assert.That(StillVertices(), Is.GreaterThan(gentle * 5 / 4), "blocks of rock along the cliffs");
         }
 
         [UnityTest]
@@ -216,6 +231,44 @@ namespace BikeParkResort.Tests
             Trail trail = network.Build(new[] { mountain.Shape.BaseStation + new Vector3(-20f, 0f, -8f), mountain.Shape.BaseStation + new Vector3(20f, 0f, 8f) });
             Assert.That(trail, Is.Not.Null, "and the new mountain can be built on");
             Assert.That(riders.All, Has.Count.EqualTo(1));
+        }
+
+        /// <summary>
+        /// The corners of the scenery that give in the wind and stand on ground no higher than a
+        /// hand above the water: only reeds grow there.
+        /// </summary>
+        int ReedCorners()
+        {
+            int reeds = 0;
+            var corners = new List<Vector3>();
+            var notes = new List<Vector4>();
+            foreach (MeshFilter piece in GameObject.Find("Scenery").GetComponentsInChildren<MeshFilter>())
+            {
+                piece.sharedMesh.GetVertices(corners);
+                piece.sharedMesh.GetUVs(1, notes);
+                for (int corner = 0; corner < notes.Count; corner++)
+                {
+                    Vector3 spot = piece.transform.TransformPoint(corners[corner]);
+                    if (notes[corner].x > 0f && mountain.Shape.Height(spot.x, spot.z) < MountainShape.WaterLevel + 0.3f) reeds++;
+                }
+            }
+
+            return reeds;
+        }
+
+        /// <summary>The corners of the scenery that no wind moves: rock above all, not the plants that cover a meadow.</summary>
+        static int StillVertices()
+        {
+            int still = 0;
+            var notes = new List<Vector4>();
+            foreach (MeshFilter piece in GameObject.Find("Scenery").GetComponentsInChildren<MeshFilter>())
+            {
+                piece.sharedMesh.GetUVs(1, notes);
+                // A plant's corners all carry its height, down to its foot.
+                still += piece.sharedMesh.vertexCount - notes.Count(note => note.z > 0f);
+            }
+
+            return still;
         }
 
         static int SceneryVertices()

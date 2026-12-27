@@ -8,7 +8,8 @@ namespace BikeParkResort.Gameplay
     /// Collects flat-shaded faces into one mesh. No corner is shared between two faces, so
     /// each face keeps its own normal and its own colour from the palette atlas.
     /// Faces are wound clockwise seen from their front.
-    /// A face may carry four more numbers for its material, the same at each of its corners.
+    /// A face may carry four more numbers for its material: the same at each of its corners,
+    /// or a note of its own for each corner.
     /// </summary>
     sealed class LowPolyMeshBuilder
     {
@@ -19,9 +20,12 @@ namespace BikeParkResort.Gameplay
 
         public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector2 uv) => Triangle(a, b, c, uv, default);
 
-        public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector2 uv, Vector4 note)
+        public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector2 uv, Vector4 note) => Triangle(a, b, c, uv, note, note, note);
+
+        /// <summary>A face whose corners each carry their own note, in the order of the corners.</summary>
+        public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector2 uv, Vector4 noteA, Vector4 noteB, Vector4 noteC)
         {
-            if (notes == null && note != default)
+            if (notes == null && (noteA != default || noteB != default || noteC != default))
             {
                 notes = new List<Vector4>(vertices.Count + 3);
                 for (int vertex = 0; vertex < vertices.Count; vertex++) notes.Add(default);
@@ -35,9 +39,9 @@ namespace BikeParkResort.Gameplay
             uvs.Add(uv);
             if (notes == null) return;
 
-            notes.Add(note);
-            notes.Add(note);
-            notes.Add(note);
+            notes.Add(noteA);
+            notes.Add(noteB);
+            notes.Add(noteC);
         }
 
         /// <summary>A four-cornered face, its corners given in order around it.</summary>

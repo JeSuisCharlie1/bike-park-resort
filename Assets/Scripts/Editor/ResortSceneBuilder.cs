@@ -21,8 +21,10 @@ namespace BikeParkResort.Editor
 
         const string ArtRoot = "Assets/Art/Terrain";
         const string AtlasPath = ArtRoot + "/PaletteAtlas.asset";
+        const string CloudShadowsPath = ArtRoot + "/CloudShadows.asset";
         const string LandMaterialPath = ArtRoot + "/Land.mat";
         const string WaterMaterialPath = ArtRoot + "/Water.mat";
+        const string LandShader = "Bike Park Resort/Land";
         const string WaterShader = "Bike Park Resort/Water";
         const string TableShadowMaterialPath = ArtRoot + "/TableShadow.mat";
         const string TableShadowShader = "Bike Park Resort/Table Shadow";
@@ -50,6 +52,7 @@ namespace BikeParkResort.Editor
             Renderer tableShadow = BuildTableShadow(mountain, out float tableShadowReach);
             Camera camera = BuildCamera(mountain, out IsoCameraRig rig);
             DayCycle day = BuildDayCycle(sun, camera, tableShadow, tableShadowReach);
+            BuildWind(sun, CreateCloudShadows());
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
             BuildRiders(trails, land);
@@ -64,6 +67,23 @@ namespace BikeParkResort.Editor
         }
 
         // ---------- Assets ----------
+
+        static Texture2D CreateCloudShadows()
+        {
+            var clouds = AssetDatabase.LoadAssetAtPath<Texture2D>(CloudShadowsPath);
+            if (clouds == null)
+            {
+                clouds = CloudShadows.CreateTexture();
+                AssetDatabase.CreateAsset(clouds, CloudShadowsPath);
+            }
+            else
+            {
+                CloudShadows.Paint(clouds);
+                EditorUtility.SetDirty(clouds);
+            }
+
+            return clouds;
+        }
 
         static Material CreateLandMaterial(out Texture2D atlas)
         {
@@ -80,9 +100,15 @@ namespace BikeParkResort.Editor
             }
 
             Material material = LoadOrCreateMaterial(LandMaterialPath);
+            Shader shader = Shader.Find(LandShader);
+            if (shader == null) throw new System.InvalidOperationException($"The shader '{LandShader}' is missing from the project.");
+
+            // Made anew each time: the shader's own settings are the ones in force, and nothing lingers from an older shader.
+            var fresh = new Material(shader) { name = material.name };
+            EditorUtility.CopySerialized(fresh, material);
+            Object.DestroyImmediate(fresh);
             material.SetTexture("_BaseMap", atlas);
-            material.SetColor("_BaseColor", Color.white);
-            MakeMatte(material);
+            EditorUtility.SetDirty(material);
             return material;
         }
 
@@ -108,17 +134,6 @@ namespace BikeParkResort.Editor
             material = new Material(GraphicsSettings.currentRenderPipeline.defaultMaterial.shader);
             AssetDatabase.CreateAsset(material, path);
             return material;
-        }
-
-        /// <summary>No shine and no reflections: low-poly facets read by their flat colour alone.</summary>
-        static void MakeMatte(Material material)
-        {
-            material.SetFloat("_Smoothness", 0f);
-            material.SetFloat("_SpecularHighlights", 0f);
-            material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-            material.SetFloat("_EnvironmentReflections", 0f);
-            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-            EditorUtility.SetDirty(material);
         }
 
         static VolumeProfile CreateLook()
@@ -227,6 +242,15 @@ namespace BikeParkResort.Editor
             SetReference(mountain, "water", Part(mountain.transform, "Water", water, castShadows: false));
             mountain.Rebuild();
             return mountain;
+        }
+
+        /// <summary>The wind is in the scene from the start: clouds drift over the mountain while it is chosen.</summary>
+        static void BuildWind(Light sun, Texture2D cloudShadows)
+        {
+            var wind = new GameObject("Wind").AddComponent<Wind>();
+            SetReference(wind, "sun", sun);
+            SetReference(wind, "cloudShadows", cloudShadows);
+            wind.Apply();
         }
 
         /// <summary>

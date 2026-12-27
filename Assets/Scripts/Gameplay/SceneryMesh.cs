@@ -5,8 +5,9 @@ namespace BikeParkResort.Gameplay
 {
     /// <summary>
     /// Dresses a piece of the land, all in one mesh: pines, a few broadleaf trees and bushes,
-    /// boulders, blocks of rock along the cliffs and up the summit, stones along the stream
-    /// and around the lake, and meadow flowers. Woods grow where the mountain is wooded; the
+    /// boulders, blocks of rock along the cliffs and up the summit with scree at their feet,
+    /// stones along the stream and around the lake, reeds in its shallows, stumps and fallen
+    /// trunks in the woods, and tufts of grass and flowers in the meadows. Woods grow where the mountain is wooded; the
     /// heights, the cliffs, the shore, the stream and the base station stay open, as does
     /// any ground the resort has cleared.
     /// The trees and rocks are the models of the scenery kit; without a kit, plain shapes
@@ -21,7 +22,17 @@ namespace BikeParkResort.Gameplay
         const float RockSpacing = 14f;
         const float CliffSpacing = 8f;
         const float FlowerSpacing = 7f;
+        const float GrassSpacing = 6f;
+        const float DeadfallSpacing = 11f;
+        // How far a stone can roll from the cliff it fell off.
+        const float ScreeReach = 16f;
         const float EdgeMargin = 4f;
+        // How much each kind of plant gives in the wind, against a tree.
+        const float TreeSupple = 1f;
+        const float DeadwoodSupple = 0.35f;
+        const float BushSupple = 1.6f;
+        const float ReedSupple = 2.5f;
+        const float GrassSupple = 4f;
         // Trees thin out towards this share of the way up the mountain and stop there.
         const float TreeLine = 0.72f;
         // Above this share of the way up, pines carry snow and rocks keep it on their tops.
@@ -45,6 +56,10 @@ namespace BikeParkResort.Gameplay
                 StackCliffs(mesh, shape, kit, seed, area, isCleared);
                 LineStream(mesh, shape, kit, seed, area, isCleared);
                 RingLake(mesh, shape, kit, seed, area, isCleared);
+                SpillScree(mesh, shape, kit, seed, area, isCleared);
+                PlantReeds(mesh, shape, kit, seed, area, isCleared);
+                DropDeadfall(mesh, shape, kit, seed, area, isCleared);
+                TuftMeadows(mesh, shape, kit, seed, area, isCleared);
             }
 
             return mesh.ToMesh("Scenery");
@@ -89,7 +104,8 @@ namespace BikeParkResort.Gameplay
                     if (TryPick(kit, family, dice, out SceneryModel model) || (pine && TryPick(kit, SceneryKit.Pine, dice, out model)))
                     {
                         // The models are life-size: a little taller or shorter, and never two the same green.
-                        Stamp(mesh, model, foot, Mathf.Lerp(0.82f, 1.18f, size), turn, shade * 0.6f, dice, risingTone: 0.45f);
+                        Stamp(mesh, model, foot, Mathf.Lerp(0.82f, 1.18f, size), turn, shade * 0.6f, dice, risingTone: 0.45f,
+                            supple: family == SceneryKit.Deadwood ? DeadwoodSupple : TreeSupple);
                     }
                     else if (pine) Pine(mesh, dice, foot, Mathf.Lerp(1f, 1.7f, size), turn, shade);
                     else Broadleaf(mesh, dice, foot, Mathf.Lerp(1f, 1.7f, size), turn, shade);
@@ -133,7 +149,7 @@ namespace BikeParkResort.Gameplay
 
                     // The dark dwarf pine keeps to the heights, the green bush to the valley.
                     SceneryModel bush = bushes[altitude > 0.5f ? bushes.Count - 1 : 0];
-                    Stamp(mesh, bush, new Vector3(x, height - 0.1f, z), size, turn, shade, dice, risingTone: 0.25f);
+                    Stamp(mesh, bush, new Vector3(x, height - 0.1f, z), size, turn, shade, dice, risingTone: 0.25f, supple: BushSupple);
                 }
             }
         }
@@ -289,17 +305,8 @@ namespace BikeParkResort.Gameplay
                 // Stones come in bunches, with open shore between them.
                 if (luck > 0.25f + 0.6f * Mathf.Clamp01(shape.Tone(lake.x + 300f * Mathf.Cos(bearing), lake.z + 300f * Mathf.Sin(bearing)) * 2f - 0.7f)) continue;
 
-                // Out from the middle of the lake to where the ground comes out of the water.
                 var heading = new Vector3(Mathf.Cos(bearing), 0f, Mathf.Sin(bearing));
-                float shore = -1f;
-                for (float offset = reach * 0.2f; offset < reach; offset += 1.5f)
-                {
-                    if (shape.Height(lake.x + heading.x * offset, lake.z + heading.z * offset) < MountainShape.WaterLevel) continue;
-                    shore = offset;
-                    break;
-                }
-
-                if (shore < 0f) continue;
+                if (!TryFindShore(shape, heading, out float shore)) continue;
 
                 float x = lake.x + heading.x * (shore + inland);
                 float z = lake.z + heading.z * (shore + inland);
@@ -308,6 +315,225 @@ namespace BikeParkResort.Gameplay
                 if (TryPick(kit, kind < 0.45f ? SceneryKit.Slab : SceneryKit.Boulder, dice, out SceneryModel rock))
                 {
                     Stamp(mesh, rock, new Vector3(x, Mathf.Max(shape.Height(x, z), MountainShape.WaterLevel - 0.3f), z), radius, turn, shade, dice, risingTone: 0.1f);
+                }
+            }
+        }
+
+        /// <summary>How far out from the middle of the lake, the way of a heading, the ground comes out of the water.</summary>
+        static bool TryFindShore(MountainShape shape, Vector3 heading, out float shore)
+        {
+            Vector3 lake = shape.Lake;
+            float reach = shape.LakeReach;
+            for (shore = reach * 0.2f; shore < reach; shore += 1.5f)
+            {
+                if (shape.Height(lake.x + heading.x * shore, lake.z + heading.z * shore) >= MountainShape.WaterLevel) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Scree: the stones that have come off a cliff lie where the slope eases below it.</summary>
+        static void SpillScree(LowPolyMeshBuilder mesh, MountainShape shape, SceneryKit kit, int seed, Rect area, System.Func<float, float, bool> isCleared)
+        {
+            var dice = new Die();
+            if (kit.Family(SceneryKit.Boulder).Count == 0) return;
+
+            const float Stride = 2f;
+            // Cliffs just outside this piece of land drop their stones into it.
+            float reach = shape.HalfSize - EdgeMargin;
+            for (int j = Mathf.CeilToInt((area.yMin - ScreeReach) / CliffSpacing); j * CliffSpacing < area.yMax + ScreeReach; j++)
+            {
+                for (int i = Mathf.CeilToInt((area.xMin - ScreeReach) / CliffSpacing); i * CliffSpacing < area.xMax + ScreeReach; i++)
+                {
+                    dice.Cast(Dice(seed, i, j, 8));
+                    float x = (i + (float)dice.NextDouble()) * CliffSpacing;
+                    float z = (j + (float)dice.NextDouble()) * CliffSpacing;
+                    if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) continue;
+                    if (dice.NextDouble() > 0.4f) continue;
+
+                    // The same quick look as for the cliffs' blocks: most of the land is nowhere near steep enough.
+                    const float Reach = 3f;
+                    float height = shape.Height(x, z);
+                    float rise = Mathf.Abs(shape.Height(x + Reach, z) - height) + Mathf.Abs(shape.Height(x, z + Reach) - height);
+                    if (rise < 0.45f * Reach) continue;
+
+                    Vector3 normal = shape.Normal(x, z);
+                    if (normal.y > CliffSlope) continue;
+
+                    // Down the slope from the cliff to where a stone would come to rest.
+                    bool rests = false;
+                    for (float rolled = 0f; rolled < ScreeReach && !rests; rolled += Stride)
+                    {
+                        var downhill = new Vector2(normal.x, normal.z);
+                        if (downhill.sqrMagnitude < 1e-6f) break;
+
+                        downhill = downhill.normalized * Stride;
+                        x += downhill.x;
+                        z += downhill.y;
+                        if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) break;
+
+                        normal = shape.Normal(x, z);
+                        rests = normal.y > SteepestTreeSlope;
+                    }
+
+                    if (!rests) continue;
+
+                    int stones = 1 + dice.Next(3);
+                    for (int stone = 0; stone < stones; stone++)
+                    {
+                        float sx = x + Range(dice, -3.5f, 3.5f);
+                        float sz = z + Range(dice, -3.5f, 3.5f);
+                        float radius = Range(dice, 0.35f, 1.15f);
+                        float turn = Range(dice, 0f, Mathf.PI * 2f);
+                        float shade = Range(dice, 0.2f, 0.8f);
+                        TryPick(kit, SceneryKit.Boulder, dice, out SceneryModel rock);
+                        if (!area.Contains(new Vector2(sx, sz)) || Mathf.Abs(sx) > reach || Mathf.Abs(sz) > reach) continue;
+                        if (shape.IsKeptOpen(sx, sz) || isCleared(sx, sz)) continue;
+
+                        float ground = shape.Height(sx, sz);
+                        if (ground < MountainShape.WaterLevel + 0.6f) continue;
+
+                        float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, ground);
+                        Stamp(mesh, rock, Seat(shape, sx, sz, ground, radius), radius, turn, shade, dice, risingTone: 0.1f, snowy: altitude > SnowLine + 0.2f);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Reeds in bunches along the lake's shore, their feet in the water.</summary>
+        static void PlantReeds(LowPolyMeshBuilder mesh, MountainShape shape, SceneryKit kit, int seed, Rect area, System.Func<float, float, bool> isCleared)
+        {
+            var dice = new Die();
+            if (!shape.HasLake || kit.Family(SceneryKit.Reed).Count == 0) return;
+
+            const float Spacing = 1.1f;
+            Vector3 lake = shape.Lake;
+            int clumps = Mathf.RoundToInt(Mathf.PI * 2f * shape.LakeReach * 0.6f / Spacing);
+            for (int clump = 0; clump < clumps; clump++)
+            {
+                dice.Cast(Dice(seed, clump, 0, 9));
+                float bearing = (clump + (float)dice.NextDouble()) * Mathf.PI * 2f / clumps;
+                float luck = (float)dice.NextDouble();
+                float size = Range(dice, 1.3f, 2f);
+                float inland = Range(dice, -2.6f, -0.2f);
+                float turn = Range(dice, 0f, Mathf.PI * 2f);
+                float shade = Range(dice, 0.05f, 0.45f);
+                TryPick(kit, SceneryKit.Reed, dice, out SceneryModel reed);
+                // Reed beds take a stretch of shore and leave the next one open.
+                if (luck > Mathf.Clamp01(shape.Tone(lake.x + 420f * Mathf.Cos(bearing), lake.z + 420f * Mathf.Sin(bearing)) * 4f - 1.4f)) continue;
+
+                var heading = new Vector3(Mathf.Cos(bearing), 0f, Mathf.Sin(bearing));
+                if (!TryFindShore(shape, heading, out float shore)) continue;
+
+                float x = lake.x + heading.x * (shore + inland);
+                float z = lake.z + heading.z * (shore + inland);
+                if (!area.Contains(new Vector2(x, z)) || !shape.Contains(x, z) || isCleared(x, z) || shape.IsStreamBed(x, z)) continue;
+
+                // Knee-deep at most: reeds do not grow out of deep water.
+                float height = shape.Height(x, z);
+                if (height < MountainShape.WaterLevel - 1f || height > MountainShape.WaterLevel + 0.3f) continue;
+
+                Stamp(mesh, reed, new Vector3(x, height, z), size, turn, shade, dice, risingTone: 0.3f, supple: ReedSupple);
+            }
+        }
+
+        /// <summary>Stumps and fallen trunks on the floor of the woods.</summary>
+        static void DropDeadfall(LowPolyMeshBuilder mesh, MountainShape shape, SceneryKit kit, int seed, Rect area, System.Func<float, float, bool> isCleared)
+        {
+            var dice = new Die();
+            float reach = shape.HalfSize - EdgeMargin;
+            for (int j = Mathf.CeilToInt(area.yMin / DeadfallSpacing); j * DeadfallSpacing < area.yMax; j++)
+            {
+                for (int i = Mathf.CeilToInt(area.xMin / DeadfallSpacing); i * DeadfallSpacing < area.xMax; i++)
+                {
+                    dice.Cast(Dice(seed, i, j, 10));
+                    float x = (i + (float)dice.NextDouble()) * DeadfallSpacing;
+                    float z = (j + (float)dice.NextDouble()) * DeadfallSpacing;
+                    if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) continue;
+
+                    float luck = (float)dice.NextDouble();
+                    float kind = (float)dice.NextDouble();
+                    float size = Range(dice, 0.85f, 1.25f);
+                    float turn = Range(dice, 0f, Mathf.PI * 2f);
+                    float skew = Range(dice, -0.3f, 0.3f);
+                    float shade = Range(dice, 0.15f, 0.6f);
+                    // Out of luck wherever it lies: no need to look at the land.
+                    if (luck > 0.22f) continue;
+                    if (luck > 0.22f * shape.Woodland(x, z)) continue;
+
+                    float height = shape.Height(x, z);
+                    float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, height);
+                    if (height < MountainShape.WaterLevel + 1.5f || altitude > TreeLine || shape.IsKeptOpen(x, z) || isCleared(x, z)) continue;
+
+                    Vector3 normal = shape.Normal(x, z);
+                    if (normal.y < SteepestTreeSlope) continue;
+
+                    bool lying = kind > 0.55f && normal.y > 0.9f;
+                    if (!TryPick(kit, lying ? SceneryKit.Log : SceneryKit.Stump, dice, out SceneryModel model)) continue;
+
+                    if (!lying)
+                    {
+                        Stamp(mesh, model, new Vector3(x, height - 0.1f, z), size, turn, shade, dice, risingTone: 0.15f);
+                        continue;
+                    }
+
+                    // A trunk comes to rest across the slope, and only where its whole length finds ground to lie on.
+                    turn = Mathf.Atan2(normal.x, -normal.z) + skew;
+                    var along = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * (model.Radius * size);
+                    float lowest = height;
+                    bool rests = true;
+                    for (int step = -2; step <= 2 && rests; step++)
+                    {
+                        float lx = x + along.x * step * 0.5f;
+                        float lz = z + along.y * step * 0.5f;
+                        rests = shape.Contains(lx, lz) && !isCleared(lx, lz) && !shape.IsKeptOpen(lx, lz);
+                        if (rests) lowest = Mathf.Min(lowest, shape.Height(lx, lz));
+                    }
+
+                    if (!rests || height - lowest > 0.45f) continue;
+
+                    Stamp(mesh, model, new Vector3(x, lowest, z), size, turn, shade, dice, risingTone: 0.15f);
+                }
+            }
+        }
+
+        /// <summary>Tufts of grass in the meadows, thick in places and thin in others, a few of them in flower.</summary>
+        static void TuftMeadows(LowPolyMeshBuilder mesh, MountainShape shape, SceneryKit kit, int seed, Rect area, System.Func<float, float, bool> isCleared)
+        {
+            var dice = new Die();
+            if (kit.Family(SceneryKit.Grass).Count == 0) return;
+
+            const float Thickest = 0.6f;
+            float reach = shape.HalfSize - EdgeMargin;
+            for (int j = Mathf.CeilToInt(area.yMin / GrassSpacing); j * GrassSpacing < area.yMax; j++)
+            {
+                for (int i = Mathf.CeilToInt(area.xMin / GrassSpacing); i * GrassSpacing < area.xMax; i++)
+                {
+                    dice.Cast(Dice(seed, i, j, 11));
+                    float x = (i + (float)dice.NextDouble()) * GrassSpacing;
+                    float z = (j + (float)dice.NextDouble()) * GrassSpacing;
+                    if (Mathf.Abs(x) > reach || Mathf.Abs(z) > reach) continue;
+
+                    float luck = (float)dice.NextDouble();
+                    // Drawn larger than life, like the flowers: a tuft has to be seen from the sky.
+                    float size = Range(dice, 2f, 3.2f);
+                    float turn = Range(dice, 0f, Mathf.PI * 2f);
+                    float shade = Range(dice, 0f, 0.3f);
+                    TryPick(kit, SceneryKit.Grass, dice, out SceneryModel tuft);
+                    // Out of luck wherever it grows: no need to look at the land.
+                    if (luck > Thickest) continue;
+
+                    // Long grass comes in swathes a few dozen metres across, with the odd tuft between them.
+                    float swathe = shape.Tone(x * 2.3f + 150f, z * 2.3f - 620f);
+                    if (luck > 0.03f + (Thickest - 0.03f) * Mathf.Clamp01((swathe - 0.5f) * 5f)) continue;
+                    if (shape.Woodland(x, z) > 0.35f) continue;
+
+                    float height = shape.Height(x, z);
+                    float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, height);
+                    if (height < MountainShape.WaterLevel + 0.4f || altitude > TreeLine || shape.IsStreamBed(x, z) || isCleared(x, z)) continue;
+                    if (shape.Normal(x, z).y < SteepestTreeSlope) continue;
+
+                    Stamp(mesh, tuft, new Vector3(x, height, z), size, turn, shade, dice, risingTone: 0.4f, supple: GrassSupple);
                 }
             }
         }
@@ -346,11 +572,18 @@ namespace BikeParkResort.Gameplay
         /// the model's top, the way a tree's crown catches more light than its skirt.
         /// </summary>
         /// <param name="snowy">Snow lies on the faces of rock that look up.</param>
+        /// <param name="supple">
+        /// How much the model gives in the wind: 0 for what stands still, 1 for a tree, more
+        /// for grass. The land's shader reads it in each corner's note.
+        /// </param>
         static void Stamp(LowPolyMeshBuilder mesh, SceneryModel model, Vector3 foot, float scale, float turn, float shade, Die dice,
-            float risingTone, bool snowy = false)
+            float risingTone, bool snowy = false, float supple = 0f)
         {
             float cos = Mathf.Cos(turn) * scale;
             float sin = Mathf.Sin(turn) * scale;
+            // No two plants sway in step: each takes its beat from where it stands.
+            float beat = Mathf.Repeat(foot.x * 0.137f + foot.z * 0.291f, 1f);
+            float standing = Mathf.Max(model.Height, 0.01f);
             Vector3[] corners = model.Corners;
             Swatch[] faces = model.Faces;
             float[] ups = model.Ups;
@@ -370,7 +603,16 @@ namespace BikeParkResort.Gameplay
                     tone = 0.5f + 0.5f * (float)dice.NextDouble();
                 }
 
-                mesh.Triangle(a, b, c, PaletteAtlas.Uv(swatch, tone));
+                Vector2 uv = PaletteAtlas.Uv(swatch, tone);
+                if (supple > 0f) mesh.Triangle(a, b, c, uv, Give(corners[face * 3]), Give(corners[face * 3 + 1]), Give(corners[face * 3 + 2]));
+                else mesh.Triangle(a, b, c, uv);
+            }
+
+            // A plant is held by its foot and bends more and more towards its top.
+            Vector4 Give(Vector3 corner)
+            {
+                float rise = Mathf.Clamp01(corner.y / standing);
+                return new Vector4(supple * rise * rise, beat, standing * scale, 0f);
             }
 
             Vector3 Place(Vector3 corner) => new(foot.x + corner.x * cos - corner.z * sin, foot.y + corner.y * scale, foot.z + corner.x * sin + corner.z * cos);
