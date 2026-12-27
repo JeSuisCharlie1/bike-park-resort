@@ -56,7 +56,7 @@ namespace BikeParkResort.Gameplay
         public static readonly Color FoamLight = Hex(0xFFFFFF);
         public static readonly Color FoamDark = Hex(0xCFEEF1);
 
-        // Sky and light
+        // Sky and light, at the moment the game opens on: a late morning in summer.
         public static readonly Color Sky = Hex(0xD2E3EA);
         /// <summary>The shadow the block of land casts on the table under it, at its darkest.</summary>
         public static readonly Color TableShadow = new(0.33f, 0.4f, 0.48f, 0.55f);
@@ -64,6 +64,52 @@ namespace BikeParkResort.Gameplay
         public static readonly Color AmbientSky = Hex(0xA6BCDA);
         public static readonly Color AmbientEquator = Hex(0x929C9E);
         public static readonly Color AmbientGround = Hex(0x66574A);
+
+        /// <summary>
+        /// The colours of the light at one moment of the day: the sun or the moon, the three
+        /// tints shadow sides take (from above, from the side, from below), the flat sky
+        /// behind the land, and the shadow under the block.
+        /// </summary>
+        public readonly struct Mood
+        {
+            public readonly Color Light;
+            public readonly Color AmbientSky;
+            public readonly Color AmbientEquator;
+            public readonly Color AmbientGround;
+            public readonly Color Sky;
+            public readonly Color TableShadow;
+
+            public Mood(Color light, Color ambientSky, Color ambientEquator, Color ambientGround, Color sky, Color tableShadow)
+            {
+                Light = light;
+                AmbientSky = ambientSky;
+                AmbientEquator = ambientEquator;
+                AmbientGround = ambientGround;
+                Sky = sky;
+                TableShadow = tableShadow;
+            }
+
+            public static Mood Lerp(in Mood from, in Mood to, float share) => new(
+                Color.Lerp(from.Light, to.Light, share),
+                Color.Lerp(from.AmbientSky, to.AmbientSky, share),
+                Color.Lerp(from.AmbientEquator, to.AmbientEquator, share),
+                Color.Lerp(from.AmbientGround, to.AmbientGround, share),
+                Color.Lerp(from.Sky, to.Sky, share),
+                Color.Lerp(from.TableShadow, to.TableShadow, share));
+        }
+
+        // The day, moment by moment. The night is blue and clear enough to read the land by.
+        /// <summary>Before the sun is up: no light of its own yet, a pink sky, lavender shadows.</summary>
+        public static readonly Mood Dawn = new(Hex(0xFFB89A), Hex(0x9FA4CC), Hex(0xA890A0), Hex(0x5A4E55), Hex(0xE3C6C9), new Color(0.35f, 0.33f, 0.45f, 0.4f));
+        public static readonly Mood Sunrise = new(Hex(0xFFC58F), Hex(0xA9B4D6), Hex(0xA39A98), Hex(0x66564A), Hex(0xEBD8CC), new Color(0.36f, 0.38f, 0.48f, 0.5f));
+        public static readonly Mood Morning = new(Sun, AmbientSky, AmbientEquator, AmbientGround, Sky, TableShadow);
+        public static readonly Mood Noon = new(Hex(0xFFF6E6), Hex(0xA9C3E0), Hex(0x97A2A4), Hex(0x6A5B4C), Hex(0xCFE4EE), TableShadow);
+        /// <summary>The golden hours of a summer evening.</summary>
+        public static readonly Mood Evening = new(Hex(0xFFD7A0), Hex(0xA8B4D2), Hex(0x9A9690), Hex(0x66554A), Hex(0xE6DCCB), new Color(0.36f, 0.38f, 0.46f, 0.55f));
+        public static readonly Mood Sunset = new(Hex(0xFF9E6A), Hex(0x8E8FC0), Hex(0x9C7F8C), Hex(0x57484E), Hex(0xE9B9A6), new Color(0.36f, 0.3f, 0.42f, 0.5f));
+        /// <summary>The sun is gone and the moon not yet up: purple, and lit by the sky alone.</summary>
+        public static readonly Mood Dusk = new(Hex(0xC9A0C8), Hex(0x8A8EC8), Hex(0x80749E), Hex(0x4A4462), Hex(0x6B6590), new Color(0.16f, 0.14f, 0.26f, 0.45f));
+        public static readonly Mood Night = new(Hex(0xA9C1F5), Hex(0x4A5F8F), Hex(0x3D4A6B), Hex(0x2A3045), Hex(0x26334D), new Color(0.05f, 0.08f, 0.15f, 0.5f));
 
         /// <summary>The one loud colour: signs, bikes, anything the eye must find.</summary>
         public static readonly Color Accent = Hex(0xF26B3A);
