@@ -19,6 +19,8 @@ namespace BikeParkResort.Gameplay
         [Tooltip("Parent of the pieces of scenery, which are made anew with every mountain.")]
         [SerializeField] Transform scenery;
         [SerializeField] MeshFilter water;
+        [Tooltip("The trees and rocks the land is dressed with. Without it, the mountain makes do with plain shapes.")]
+        [SerializeField] SceneryKit kit;
 
         [Header("Mountain")]
         [Tooltip("Side of the square of land, in metres.")]
@@ -33,7 +35,7 @@ namespace BikeParkResort.Gameplay
         [Tooltip("Size of a facet of ground, in metres. Bigger is chunkier.")]
         [SerializeField, Min(1f)] float cellSize = 6.25f;
         [Tooltip("How far the block of earth reaches below the land, in metres.")]
-        [SerializeField, Min(0f)] float skirtDepth = 30f;
+        [SerializeField, Min(0f)] float skirtDepth = 70f;
 
         // Cleared ground is remembered as squares this wide, in metres.
         const float ClearingCell = 2f;
@@ -41,7 +43,7 @@ namespace BikeParkResort.Gameplay
         // rebuilds the pieces it touches, not the whole mountain's woods.
         const float SceneryPiece = 125f;
         // Room for the trees that stand on the heights.
-        const float TallestTree = 16f;
+        const float TallestTree = 19f;
 
         readonly List<Mesh> meshes = new();
         readonly Dictionary<Vector2Int, MeshFilter> sceneryPieces = new();
@@ -51,6 +53,8 @@ namespace BikeParkResort.Gameplay
         public MountainShape Shape { get; private set; }
         public int Seed => seed;
         public MountainSettings Settings => settings;
+        /// <summary>The trees and rocks the land is dressed with. Null when the mountain makes do with plain shapes.</summary>
+        public SceneryKit Kit => kit;
 
         /// <summary>A mountain has just been made: whatever stood on the previous one is gone.</summary>
         public event Action Rebuilt;
@@ -77,8 +81,12 @@ namespace BikeParkResort.Gameplay
             }
 
             foreach (Vector3 summit in Shape.Summits) points.Add(summit + Vector3.up * TallestTree);
+            points.Add(Shape.Crown + Vector3.up * TallestTree);
             return points.ToArray();
         }
+
+        /// <summary>How far the block of earth reaches below the land, in metres.</summary>
+        public float Depth => skirtDepth;
 
         /// <summary>From the lowest point of the block of earth to the highest treetop, in metres.</summary>
         public float Relief => Shape.PeakHeight + TallestTree + skirtDepth;
@@ -207,7 +215,7 @@ namespace BikeParkResort.Gameplay
             }
 
             // The stream is laid on the ground itself, facets and all: it comes after the ground.
-            water.sharedMesh = Keep(WaterMesh.Build(Shape, TryGetGround));
+            water.sharedMesh = Keep(WaterMesh.Build(Shape, TryGetGround, seed));
             Rebuilt?.Invoke();
         }
 
@@ -225,7 +233,7 @@ namespace BikeParkResort.Gameplay
 
             Mesh old = filter.sharedMesh;
             var area = new Rect(piece.x * SceneryPiece, piece.y * SceneryPiece, SceneryPiece, SceneryPiece);
-            filter.sharedMesh = Keep(SceneryMesh.Build(Shape, seed, area, IsCleared));
+            filter.sharedMesh = Keep(SceneryMesh.Build(Shape, kit, seed, area, IsCleared));
             if (old != null)
             {
                 meshes.Remove(old);

@@ -21,6 +21,9 @@ namespace BikeParkResort.Editor
         const string AtlasPath = ArtRoot + "/PaletteAtlas.asset";
         const string LandMaterialPath = ArtRoot + "/Land.mat";
         const string WaterMaterialPath = ArtRoot + "/Water.mat";
+        const string WaterShader = "Bike Park Resort/Water";
+        const string TableShadowMaterialPath = ArtRoot + "/TableShadow.mat";
+        const string TableShadowShader = "Bike Park Resort/Table Shadow";
         const string LookPath = "Assets/Settings/ResortLook.asset";
 
 
@@ -28,13 +31,15 @@ namespace BikeParkResort.Editor
         public static void Build()
         {
             Directory.CreateDirectory(ArtRoot);
-            Material land = CreateLandMaterial();
-            Material water = CreateWaterMaterial();
+            Material land = CreateLandMaterial(out Texture2D atlas);
+            Material water = CreateWaterMaterial(atlas);
             VolumeProfile look = CreateLook();
+            SceneryKit kit = SceneryKitBaker.Bake();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             BuildLight();
-            Mountain mountain = BuildMountain(land, water);
+            Mountain mountain = BuildMountain(land, water, kit);
+            BuildTableShadow(mountain);
             Camera camera = BuildCamera(mountain, out IsoCameraRig rig);
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
@@ -49,9 +54,9 @@ namespace BikeParkResort.Editor
 
         // ---------- Assets ----------
 
-        static Material CreateLandMaterial()
+        static Material CreateLandMaterial(out Texture2D atlas)
         {
-            Texture2D atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
+            atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
             if (atlas == null)
             {
                 atlas = PaletteAtlas.CreateTexture();
@@ -70,13 +75,15 @@ namespace BikeParkResort.Editor
             return material;
         }
 
-        static Material CreateWaterMaterial()
+        /// <summary>Water takes its colours from the atlas like the land, but its own shader makes it swell, glint and run.</summary>
+        static Material CreateWaterMaterial(Texture2D atlas)
         {
             Material material = LoadOrCreateMaterial(WaterMaterialPath);
-            material.SetColor("_BaseColor", Palette.Water);
-            material.SetFloat("_Smoothness", 0.85f);
-            material.SetFloat("_EnvironmentReflections", 0f);
-            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            Shader shader = Shader.Find(WaterShader);
+            if (shader == null) throw new System.InvalidOperationException($"The shader '{WaterShader}' is missing from the project.");
+
+            material.shader = shader;
+            material.SetTexture("_BaseMap", atlas);
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -123,9 +130,9 @@ namespace BikeParkResort.Editor
 
             ColorAdjustments colours = Override<ColorAdjustments>(profile);
             // A third of a stop brighter: a summer morning, and the sky back to its palette tone.
-            colours.postExposure.Override(0.35f);
-            colours.saturation.Override(8f);
-            colours.contrast.Override(5f);
+            colours.postExposure.Override(0.25f);
+            colours.saturation.Override(4f);
+            colours.contrast.Override(8f);
 
             EditorUtility.SetDirty(profile);
             return profile;
@@ -179,9 +186,10 @@ namespace BikeParkResort.Editor
             RenderSettings.fog = false;
         }
 
-        static Mountain BuildMountain(Material land, Material water)
+        static Mountain BuildMountain(Material land, Material water, SceneryKit kit)
         {
             var mountain = new GameObject("Mountain").AddComponent<Mountain>();
+            SetReference(mountain, "kit", kit);
             MeshFilter ground = Part(mountain.transform, "Ground", land, castShadows: true);
             // The ground is what the pointer picks, and what trails are laid on.
             ground.gameObject.AddComponent<MeshCollider>();
@@ -194,6 +202,40 @@ namespace BikeParkResort.Editor
             SetReference(mountain.gameObject.AddComponent<MountainRoller>(), "mountain", mountain);
             mountain.Rebuild();
             return mountain;
+        }
+
+        /// <summary>
+        /// A soft shadow under the block of land, a little off to the side the sun does not
+        /// light: the block stands on a table rather than hanging in the sky.
+        /// </summary>
+        static void BuildTableShadow(Mountain mountain)
+        {
+            // How far the shadow's sheet reaches, in sides of the land.
+            const float Sheet = 1.9f;
+            const float Offset = 0.07f;
+
+            Material material = LoadOrCreateMaterial(TableShadowMaterialPath);
+            Shader shader = Shader.Find(TableShadowShader);
+            if (shader == null) throw new System.InvalidOperationException($"The shader '{TableShadowShader}' is missing from the project.");
+
+            material.shader = shader;
+            material.SetColor("_Color", Palette.TableShadow);
+            material.SetFloat("_Block", 1f / Sheet);
+            EditorUtility.SetDirty(material);
+
+            GameObject shadow = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shadow.name = "Table Shadow";
+            Object.DestroyImmediate(shadow.GetComponent<Collider>());
+            shadow.transform.SetParent(mountain.transform, false);
+            var renderer = shadow.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            float side = mountain.Shape.Size;
+            Vector3 away = Vector3.ProjectOnPlane(RenderSettings.sun.transform.forward, Vector3.up).normalized;
+            shadow.transform.SetPositionAndRotation(away * (side * Offset) + Vector3.down * (mountain.Depth + 0.5f), Quaternion.Euler(90f, 0f, 0f));
+            shadow.transform.localScale = new Vector3(side * Sheet, side * Sheet, 1f);
         }
 
         static MeshFilter Part(Transform parent, string name, Material material, bool castShadows)

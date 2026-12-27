@@ -9,12 +9,20 @@ namespace BikeParkResort.Gameplay
         ForestFloor,
         Alpine,
         Rock,
+        Snow,
         Sand,
         Soil,
         Bedrock,
         Trunk,
         Pine,
         Leaf,
+        /// <summary>Pale meadow flowers, from yellow to white.</summary>
+        Blossom,
+        /// <summary>Meadow flowers from violet to pink.</summary>
+        Heather,
+        Water,
+        /// <summary>White water, where a stream falls.</summary>
+        Foam,
         /// <summary>The accent colour: markers, bikes and anything the player is placing.</summary>
         Marker,
         /// <summary>Rubber and dark cloth.</summary>
@@ -37,12 +45,17 @@ namespace BikeParkResort.Gameplay
             (Palette.ForestFloorDark, Palette.ForestFloorLight),
             (Palette.AlpineDark, Palette.AlpineLight),
             (Palette.RockDark, Palette.RockLight),
+            (Palette.SnowDark, Palette.SnowLight),
             (Palette.SandDark, Palette.SandLight),
             (Palette.SoilDark, Palette.SoilLight),
             (Palette.BedrockDark, Palette.BedrockLight),
             (Palette.TrunkDark, Palette.TrunkLight),
             (Palette.PineDark, Palette.PineLight),
             (Palette.LeafDark, Palette.LeafLight),
+            (Palette.BlossomDark, Palette.BlossomLight),
+            (Palette.HeatherDark, Palette.HeatherLight),
+            (Palette.WaterDark, Palette.WaterLight),
+            (Palette.FoamDark, Palette.FoamLight),
             (Palette.AccentDark, Palette.Accent),
             (Palette.TyreDark, Palette.TyreLight),
             (Palette.JerseyDark, Palette.JerseyLight),

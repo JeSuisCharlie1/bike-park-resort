@@ -62,7 +62,9 @@ namespace BikeParkResort.Tests
         {
             MountainShape shape = MountainShape.Generate(Size, seed, Settings(3, 0.5f, WaterFeatures.None));
 
-            Assert.That(shape.Summit.y, Is.GreaterThan(shape.PeakHeight * 0.85f), "the main summit is about the highest point of the land");
+            Assert.That(shape.Crown.y, Is.GreaterThan(shape.Summit.y + 30f), "a crown of rock stands above the main summit");
+            Assert.That(shape.Crown.y, Is.GreaterThan(shape.PeakHeight * 0.9f), "and is about the highest point of the land");
+            Assert.That(Vector3.Distance(shape.Crown, shape.BaseStation), Is.GreaterThan(Vector3.Distance(shape.Summit, shape.BaseStation)), "behind the summit, out of the way down");
             for (int summit = 0; summit < shape.Summits.Count; summit++)
             {
                 Vector3 top = shape.Summits[summit];

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using BikeParkResort.Gameplay;
 using NUnit.Framework;
@@ -93,6 +94,92 @@ namespace BikeParkResort.Tests
 
             Assert.That(GameObject.Find("Water").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.Zero, "no water asked for, none made");
             Assert.That(SceneryVertices(), Is.LessThan(woods / 2), "far fewer trees on an open mountain");
+        }
+
+        [UnityTest]
+        public IEnumerator Lays_still_water_in_the_lake_and_running_water_down_the_stream()
+        {
+            yield return LoadResort();
+
+            mountain.Generate(21, Settings(0.5f, WaterFeatures.LakeAndStream));
+            yield return null;
+            MountainShape shape = mountain.Shape;
+
+            Mesh water = GameObject.Find("Water").GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] corners = water.vertices;
+            Vector2[] colours = water.uv;
+            // What each face tells the water's material: its station down the stream, and whether it is still (0), running (1) or falling (2).
+            var notes = new List<Vector4>();
+            water.GetUVs(1, notes);
+            Assert.That(notes.Count, Is.EqualTo(corners.Length));
+
+            float foamRow = PaletteAtlas.Uv(Swatch.Foam, 0f).y;
+            int still = 0;
+            int foam = 0;
+            int falling = 0;
+            var levels = new SortedDictionary<int, float>();
+            for (int corner = 0; corner < corners.Length; corner++)
+            {
+                if (notes[corner].w < 0.5f)
+                {
+                    still++;
+                    if (Mathf.Approximately(colours[corner].y, foamRow)) foam++;
+                    Assert.That(corners[corner].y, Is.EqualTo(MountainShape.WaterLevel).Within(0.001f), "the lake lies level");
+                    Assert.That(Vector3.Distance(corners[corner], shape.Lake), Is.LessThan(shape.LakeReach * 1.5f), "and stays in its hollow");
+                    continue;
+                }
+
+                if (notes[corner].w > 1.5f) falling++;
+                int station = Mathf.RoundToInt(notes[corner].x);
+                levels[station] = levels.TryGetValue(station, out float level) ? Mathf.Max(level, corners[corner].y) : corners[corner].y;
+            }
+
+            Assert.That(still, Is.GreaterThan(0));
+            Assert.That(foam, Is.GreaterThan(0), "foam along the lake's shore");
+            Assert.That(foam, Is.LessThan(still / 2), "and only along the shore");
+            Assert.That(falling, Is.GreaterThan(0), "the stream falls from pool to pool");
+
+            float above = float.MaxValue;
+            foreach (float level in levels.Values)
+            {
+                Assert.That(level, Is.LessThanOrEqualTo(above + 0.001f), "the stream never climbs");
+                above = level;
+            }
+
+            Assert.That(above, Is.LessThan(shape.Stream[0].y - 30f), "and comes a long way down");
+        }
+
+        [UnityTest]
+        public IEnumerator Dresses_the_land_with_the_models_of_its_scenery_kit()
+        {
+            yield return LoadResort();
+
+            SceneryKit kit = mountain.Kit;
+            Assert.That(kit, Is.Not.Null);
+            string[] families =
+            {
+                SceneryKit.Pine, SceneryKit.SnowyPine, SceneryKit.Broadleaf, SceneryKit.Bush, SceneryKit.Deadwood,
+                SceneryKit.Boulder, SceneryKit.Block, SceneryKit.Spire, SceneryKit.Slab,
+            };
+            foreach (string family in families) Assert.That(kit.Family(family), Is.Not.Empty, family);
+
+            foreach (SceneryModel model in kit.Models)
+            {
+                Assert.That(model.Faces, Is.Not.Empty, model.Name);
+                Assert.That(model.Corners.Length, Is.EqualTo(model.Faces.Length * 3), model.Name);
+                Assert.That(model.Height, Is.GreaterThan(0.2f), model.Name);
+                float buried = -model.Corners.Min(corner => corner.y);
+                Assert.That(buried, Is.GreaterThan(0f), $"{model.Name} has its foot in the ground");
+                Assert.That(model.Height, Is.GreaterThan(buried), $"{model.Name} stands the right way up, more of it above the ground than in it");
+            }
+
+            // A rugged mountain has more rock standing on it than a gentle one.
+            mountain.Generate(TestMountain.Seed, new MountainSettings { Summits = 2, Relief = 0f, Forest = 0f, Water = WaterFeatures.None });
+            yield return null;
+            int gentle = SceneryVertices();
+            mountain.Generate(TestMountain.Seed, new MountainSettings { Summits = 2, Relief = 1f, Forest = 0f, Water = WaterFeatures.None });
+            yield return null;
+            Assert.That(SceneryVertices(), Is.GreaterThan(gentle * 5 / 4), "blocks of rock along the cliffs");
         }
 
         [UnityTest]

@@ -6,8 +6,9 @@ namespace BikeParkResort.Gameplay
     /// <summary>
     /// The shape of the resort's land, as a height you can ask for at any point. A seed and
     /// the player's settings lay it out: a base station on flat ground in the south-west, a
-    /// main summit up the view from it, lesser summits joined to it by ridges, spurs and
-    /// gullies running down from each, cliffs, and a stream down to a lake.
+    /// main summit up the view from it with a crown of rock behind its top, lesser summits
+    /// joined to it by ridges, spurs and gullies running down from each, cliffs, and a stream
+    /// that falls from pool to pool down to a lake.
     /// The land is a square centred on the origin. The same seed and settings always give the
     /// same mountain, and whatever they are, the slope from the main summit down to the base
     /// station is kept open: no cliff, no other summit in the way.
@@ -25,7 +26,9 @@ namespace BikeParkResort.Gameplay
         // Half the width of the slope kept open below the main summit, and where it has faded out, in metres.
         const float OpenSlopeCore = 60f;
         const float OpenSlopeEdge = 130f;
-        const float StreamClearance = 7f;
+        const float StreamClearance = 12f;
+        // The stream's bed comes down in steps this high, in metres: a pool, a fall, a pool.
+        const float CascadeStep = 14f;
         const float ClearingCell = 4f;
         // A layout that turns out unplayable is drawn again, this many times at most.
         const int Attempts = 24;
@@ -47,6 +50,8 @@ namespace BikeParkResort.Gameplay
         Vector2 basePlan;
         Vector2 mainPlan;
         float mainHeight;
+        Peak crown;
+        float crownRadius;
         Vector2 lakeSpot;
         float lakeRadius;
         // The straight line the stream winds along, in the mountain's plan.
@@ -109,8 +114,13 @@ namespace BikeParkResort.Gameplay
         /// <summary>Height of the highest point of the land, in metres.</summary>
         public float PeakHeight { get; private set; }
 
-        /// <summary>The top of the main summit.</summary>
+        /// <summary>
+        /// The top of the main summit: the highest place the open slope starts from. The
+        /// crown stands above it.
+        /// </summary>
         public Vector3 Summit => summits[0];
+        /// <summary>The top of the crown of rock behind the main summit: about the highest point of the land.</summary>
+        public Vector3 Crown { get; private set; }
         /// <summary>The top of every summit, the main one first.</summary>
         public IReadOnlyList<Vector3> Summits => summits;
         public Vector3 BaseStation => OnGround(baseSpot);
@@ -198,7 +208,13 @@ namespace BikeParkResort.Gameplay
             // steeper, the more so the craggier the mountain: it comes down well inside the land.
             float front = reach * Range(random, 0.88f, 1f);
             float back = front * Mathf.Lerp(0.74f, 0.52f, relief) * Range(random, 0.92f, 1.08f);
-            peaks.Add(new Peak(mainPlan, mainHeight, front, back, (basePlan - mainPlan).normalized));
+            Vector2 facing = (basePlan - mainPlan).normalized;
+            peaks.Add(new Peak(mainPlan, mainHeight, front, back, facing));
+
+            // A crown of rock stands behind the top, steep all around: the open slope starts at its foot.
+            crownRadius = Range(random, 205f, 250f);
+            float crownHeight = mainHeight * Mathf.Lerp(1.32f, 1.58f, relief) * Range(random, 0.96f, 1.04f);
+            crown = new Peak(mainPlan - facing * (crownRadius * 0.56f), crownHeight, crownRadius, crownRadius, facing);
 
             float away = Mathf.Atan2(mainPlan.y - basePlan.y, mainPlan.x - basePlan.x);
             for (int summit = 1; summit < count; summit++)
@@ -368,6 +384,7 @@ namespace BikeParkResort.Gameplay
         {
             baseSpot = ToLand(basePlan);
             foreach (Peak peak in peaks) summits.Add(OnGround(ToLand(peak.Spot)));
+            Crown = OnGround(ToLand(crown.Spot));
 
             PeakHeight = 0f;
             for (float z = -HalfSize; z <= HalfSize; z += 20f)
@@ -457,27 +474,45 @@ namespace BikeParkResort.Gameplay
             float rolling = (Noise(x, z, 1f / 230f, 9) - 0.5f) * 4f * (1f - share);
 
             float height = GroundLevel + massif + broad + craggy + detail + rolling;
-            return Cliffs(height, x, z, share, calm);
+            // The heart of the crown, well clear of the top of the open slope.
+            float crownRock = 1f - Smooth(0.3f, 0.5f, Vector2.Distance(plan, crown.Spot) / crownRadius);
+            height = Cliffs(height, x, z, share, calm, crownRock);
+            return hasStream ? Cascades(height, plan) : height;
+        }
+
+        /// <summary>Cuts the stream's bed into steps: level pools with a fall between each and the next.</summary>
+        float Cascades(float height, Vector2 plan)
+        {
+            // Dead level where the water lies, easing back into the slope on either side.
+            float bed = 1f - Smooth(16f, 50f, DistanceTo(plan, streamFrom, streamTo, out _));
+            if (bed <= 0.001f) return height;
+
+            float level = height / CascadeStep;
+            float whole = Mathf.Floor(level);
+            float stepped = (whole + Smooth(0.62f, 0.8f, level - whole)) * CascadeStep;
+            // Not below the lowland: the last pool is the lake.
+            return Mathf.Lerp(height, Mathf.Max(stepped, Mathf.Min(height, GroundLevel)), bed);
         }
 
         /// <summary>
         /// Cuts rock bands into the mountain's flanks: here and there the slope turns into
         /// level benches with steep faces between them. The steeper the relief asked for, the more of them.
         /// </summary>
-        float Cliffs(float height, float x, float z, float share, float calm)
+        float Cliffs(float height, float x, float z, float share, float calm, float crownRock)
         {
             float amount = Smooth(0.1f, 0.7f, relief);
-            if (amount <= 0f) return height;
-
             float patch = Smooth(0.5f, 0.62f, Noise(x, z, 1f / 190f, 10));
             // Neither on the low land nor on the main summit itself.
             float zone = Smooth(0.16f, 0.3f, share) * (1f - Smooth(0.82f, 0.97f, share));
             float band = patch * zone * amount * (1f - calm);
+            // The crown is rock all over, whatever the relief asked for: blocks stacked up to its top.
+            band = Mathf.Max(band, 0.8f * crownRock);
             if (band <= 0.001f) return height;
 
             float step = 20f + 10f * relief;
             // The benches rise and fall along the mountain instead of following one altitude.
-            float drift = (Noise(x, z, 1f / 95f, 8) - 0.5f) * step * 1.2f;
+            // On the crown they break up into blocks, no two ledges at the same height.
+            float drift = (Noise(x, z, 1f / 95f, 8) - 0.5f) * step * 1.2f + (Noise(x, z, 1f / 34f, 3) - 0.5f) * step * 1.3f * crownRock;
             float level = (height + drift) / step;
             float whole = Mathf.Floor(level);
             float stepped = (whole + Smooth(0.4f, 0.6f, level - whole)) * step - drift;
@@ -510,7 +545,7 @@ namespace BikeParkResort.Gameplay
         float Body(Vector2 plan)
         {
             // The highest of them wins, and where two are level they swell into each other.
-            float sum = 0f;
+            float sum = Fifth(crown.Height * Profile(Vector2.Distance(plan, crown.Spot) / crownRadius));
             foreach (Peak peak in peaks)
             {
                 Vector2 offset = plan - peak.Spot;
