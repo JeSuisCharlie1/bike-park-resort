@@ -1,0 +1,8 @@
+{
+    "name": "BikeParkResort.Gameplay",
+    "rootNamespace": "BikeParkResort.Gameplay",
+    "references": [
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}
