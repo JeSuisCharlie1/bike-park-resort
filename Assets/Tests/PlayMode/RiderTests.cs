@@ -1,0 +1,229 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using BikeParkResort.Gameplay;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace BikeParkResort.Tests
+{
+    /// <summary>
+    /// Builds trails on the resort's hill and watches the rider each one gets: where they
+    /// ride, how fast, and what they do about slopes and turns.
+    /// </summary>
+    public sealed class RiderTests : InputTestFixture
+    {
+        const string Resort = "Resort";
+        // Rides are watched in fast motion, to keep the tests short.
+        const float FastMotion = 6f;
+        // Game seconds. The longest ride here takes about twenty.
+        const float Patience = 90f;
+        // In m/s²: about the hardest a mountain bike brakes on dirt.
+        const float HardBraking = 8f;
+
+        // From below the summit down the open front of the hill to the meadow, with a few bends.
+        static readonly Vector2[] Descent = { new(44f, 44f), new(18f, 38f), new(8f, 8f), new(-22f, 5f), new(-30f, -30f), new(-60f, -55f) };
+        // Across the slope, then sharply back down it.
+        static readonly Vector2[] Switchback = { new(30f, 25f), new(-5f, 30f), new(-10f, -15f) };
+        // Along the level meadow by the base station.
+        static readonly Vector2[] Level = { new(-110f, -90f), new(-70f, -72f) };
+
+        readonly List<Moment> ride = new();
+        Hill hill;
+        TrailNetwork network;
+        Riders riders;
+        Rider rider;
+        Trail trail;
+
+        // UnitySetUp runs before the fixture's SetUp resets the input system, so each test
+        // loads the scene itself, and the scene goes away before the fixture's TearDown.
+        IEnumerator LoadResort()
+        {
+            // No pointer wanders over the land while the riders are watched.
+            InputSystem.AddDevice<Keyboard>();
+            InputSystem.AddDevice<Mouse>();
+            yield return SceneManager.LoadSceneAsync(Resort);
+            hill = Object.FindAnyObjectByType<Hill>();
+            network = Object.FindAnyObjectByType<TrailNetwork>();
+            riders = Object.FindAnyObjectByType<Riders>();
+            Assert.That(riders, Is.Not.Null);
+            yield return null;
+            Time.timeScale = FastMotion;
+        }
+
+        public override void TearDown()
+        {
+            Time.timeScale = 1f;
+            // Disable the scene's input actions before the fixture removes the virtual devices.
+            foreach (GameObject root in SceneManager.GetActiveScene().GetRootGameObjects()) Object.DestroyImmediate(root);
+            base.TearDown();
+        }
+
+        [UnityTest]
+        public IEnumerator Rides_a_new_trail_from_its_top_to_its_bottom()
+        {
+            yield return LoadResort();
+            Assert.That(riders.All, Is.Empty, "no trail, no rider");
+
+            // Drawn from the bottom up: the rider still starts at the top.
+            yield return RideDown(Descent.Reverse().ToArray());
+
+            Vector3 top = trail.PointAt(trail.Length);
+            Vector3 bottom = trail.PointAt(0f);
+            Assert.That(top.y, Is.GreaterThan(bottom.y + 30f), "the test trail comes down the hill");
+            Assert.That(Vector3.Distance(ride[0].Position, top), Is.LessThan(0.5f), "starts at the top");
+            Assert.That(ride[0].Speed, Is.LessThan(1f), "starts from a standstill");
+            Assert.That(Vector3.Distance(rider.transform.position, bottom), Is.LessThan(0.5f), "ends at the bottom");
+            Assert.That(rider.Progress, Is.EqualTo(trail.Length).Within(0.01f));
+
+            for (int i = 1; i < ride.Count; i++)
+            {
+                Assert.That(ride[i].Progress, Is.GreaterThanOrEqualTo(ride[i - 1].Progress), "never rides backwards");
+                Assert.That(DistanceTo(trail, ride[i].Position), Is.LessThan(0.5f), "stays on the trail");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Picks_up_speed_down_the_slope_but_no_more_than_feels_comfortable()
+        {
+            yield return LoadResort();
+
+            yield return RideDown(Descent);
+
+            float fastest = ride.Max(moment => moment.Speed);
+            Assert.That(fastest, Is.GreaterThan(rider.CruiseSpeed * 2f), "the slope gives far more speed than pedalling does");
+            Assert.That(fastest, Is.LessThanOrEqualTo(rider.ComfortSpeed + 0.01f));
+            Assert.That(ride.Any(moment => moment.Braking), "the brakes hold the bike back on a slope this steep");
+        }
+
+        [UnityTest]
+        public IEnumerator Slows_down_in_time_for_a_tight_turn_and_the_end_of_the_trail()
+        {
+            yield return LoadResort();
+
+            yield return RideDown(Switchback);
+
+            Moment tightest = ride.OrderByDescending(moment => Mathf.Abs(moment.Curvature)).First();
+            Assert.That(1f / Mathf.Abs(tightest.Curvature), Is.LessThan(12f), "the test trail has a tight turn, in metres of radius");
+            Assert.That(ride.Take(ride.IndexOf(tightest)).Max(moment => moment.Speed), Is.GreaterThan(tightest.Speed + 2f), "arrives faster than the turn allows, and brakes");
+            foreach (Moment moment in ride)
+            {
+                Assert.That(moment.Speed * moment.Speed * Mathf.Abs(moment.Curvature), Is.LessThan(rider.Grip * 1.2f),
+                    $"takes no turn harder than the tyres hold, {moment.Progress:F0} m down the trail");
+
+                // Whatever the frame rate, the rider is never too fast to be rolling gently by the end.
+                float left = trail.Length - moment.Progress;
+                Assert.That(moment.Speed * moment.Speed, Is.LessThan(rider.CruiseSpeed * rider.CruiseSpeed + 2f * HardBraking * left),
+                    $"is slowing for the end of the trail, {left:F0} m before it");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Leans_into_the_turn()
+        {
+            yield return LoadResort();
+
+            yield return RideDown(Switchback);
+
+            int index = ride.IndexOf(ride.OrderByDescending(moment => Mathf.Abs(moment.Curvature)).First());
+            Moment before = ride[index - 1];
+            Moment tightest = ride[index];
+            // Seen from above, forward swings towards the right in a right turn.
+            float swing = Vector3.Cross(before.Forward, tightest.Forward).y;
+            bool turningRight = swing > 0f;
+            Assert.That(tightest.Curvature > 0f, Is.EqualTo(turningRight), "the trail says which way it turns");
+            Assert.That(tightest.Right.y < 0f, Is.EqualTo(turningRight), "the inside of the turn is the low side of the bike");
+            Assert.That(Mathf.Abs(Mathf.Asin(tightest.Right.y)) * Mathf.Rad2Deg, Is.GreaterThan(10f), "leans enough to be seen");
+        }
+
+        [UnityTest]
+        public IEnumerator Pedals_along_level_ground()
+        {
+            yield return LoadResort();
+
+            yield return RideDown(Level);
+
+            Assert.That(Mathf.Abs(trail.PointAt(0f).y - trail.PointAt(trail.Length).y), Is.LessThan(1f), "the test trail is level");
+            Assert.That(ride.Max(moment => moment.Speed), Is.EqualTo(rider.CruiseSpeed).Within(0.5f), "no slope to help: the rider's own cruising speed");
+        }
+
+        [UnityTest]
+        public IEnumerator Starts_again_from_the_top_after_a_rest()
+        {
+            yield return LoadResort();
+            yield return RideDown(Level);
+            Vector3 top = ride[0].Position;
+            float arrival = Time.time;
+
+            float deadline = Time.time + Patience;
+            while (!rider.IsRiding)
+            {
+                Assert.That(Time.time, Is.LessThan(deadline), "the rider sets off again");
+                yield return null;
+            }
+
+            Assert.That(Time.time - arrival, Is.GreaterThan(0.5f), "takes a breath at the bottom first");
+            Assert.That(rider.Progress, Is.LessThan(5f));
+            Assert.That(Vector3.Distance(rider.transform.position, top), Is.LessThan(5f), "back where the first run started");
+            Assert.That(riders.All, Has.Count.EqualTo(1), "the same rider, not a new one");
+        }
+
+        /// <summary>Builds a trail through places on the hill and watches its rider all the way down.</summary>
+        IEnumerator RideDown(Vector2[] line)
+        {
+            trail = network.Build(line.Select(spot => new Vector3(spot.x, hill.HeightAt(spot.x, spot.y), spot.y)).ToArray());
+            Assert.That(trail, Is.Not.Null);
+            Assert.That(riders.All, Has.Count.EqualTo(1), "a new trail gets its rider");
+            rider = riders.All[0];
+            Assert.That(rider.Trail, Is.SameAs(trail));
+
+            bool arrived = false;
+            rider.Arrived += _ => arrived = true;
+            ride.Clear();
+            float deadline = Time.time + Patience;
+            while (!arrived)
+            {
+                Assert.That(Time.time, Is.LessThan(deadline), "the rider reaches the bottom");
+                ride.Add(new Moment(rider));
+                yield return null;
+            }
+        }
+
+        static float DistanceTo(Trail trail, Vector3 point)
+        {
+            float closest = float.MaxValue;
+            for (float distance = 0f; distance <= trail.Length; distance += 0.25f)
+            {
+                closest = Mathf.Min(closest, Vector3.Distance(trail.PointAt(distance), point));
+            }
+
+            return closest;
+        }
+
+        /// <summary>What a rider was doing on one frame of a ride.</summary>
+        readonly struct Moment
+        {
+            public readonly float Progress;
+            public readonly float Speed;
+            public readonly float Curvature;
+            public readonly bool Braking;
+            public readonly Vector3 Position;
+            public readonly Vector3 Forward;
+            public readonly Vector3 Right;
+
+            public Moment(Rider rider)
+            {
+                Progress = rider.Progress;
+                Speed = rider.Speed;
+                Curvature = rider.Curvature;
+                Braking = rider.IsBraking;
+                Position = rider.transform.position;
+                Forward = rider.transform.forward;
+                Right = rider.transform.right;
+            }
+        }
+    }
+}

@@ -4,20 +4,19 @@ namespace BikeParkResort.Gameplay
 {
     /// <summary>
     /// Builds a trail's look: a band of packed earth following the ground, raised a little
-    /// above it with low banks on its sides, so the land's facets never poke through.
+    /// above it with low banks on its sides.
     /// </summary>
     static class TrailMesh
     {
-        // How far the surface sits above the ground, and how far its banks reach down into it.
-        const float Lift = 0.2f;
+        // How far the banks reach down into the ground.
         const float BankDepth = 0.7f;
         const float PostWidth = 0.7f;
         const float PostHeight = 3.2f;
 
         public static void AddTrail(LowPolyMeshBuilder mesh, Trail trail, Swatch swatch)
         {
-            Vector3 lift = Vector3.up * Lift;
-            Vector3 down = Vector3.down * (Lift + BankDepth);
+            Vector3 lift = Vector3.up * Trail.SurfaceHeight;
+            Vector3 down = Vector3.down * (Trail.SurfaceHeight + BankDepth);
             int last = trail.StationCount - 1;
             for (int station = 0; station < last; station++)
             {

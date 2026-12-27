@@ -15,8 +15,12 @@ namespace BikeParkResort.Gameplay
         Trunk,
         Pine,
         Leaf,
-        /// <summary>The accent colour: markers and anything the player is placing.</summary>
+        /// <summary>The accent colour: markers, bikes and anything the player is placing.</summary>
         Marker,
+        /// <summary>Rubber and dark cloth.</summary>
+        Tyre,
+        Jersey,
+        Helmet,
     }
 
     /// <summary>
@@ -40,6 +44,9 @@ namespace BikeParkResort.Gameplay
             (Palette.PineDark, Palette.PineLight),
             (Palette.LeafDark, Palette.LeafLight),
             (Palette.AccentDark, Palette.Accent),
+            (Palette.TyreDark, Palette.TyreLight),
+            (Palette.JerseyDark, Palette.JerseyLight),
+            (Palette.HelmetDark, Palette.HelmetLight),
         };
 
         /// <summary>Where a swatch sits in the atlas. Shade: 0 is its darkest tone, 1 its lightest.</summary>

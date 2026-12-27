@@ -6,19 +6,29 @@ namespace BikeParkResort.Gameplay
     /// <summary>
     /// A bike trail: a smooth line through the points the player clicked, laid on the ground.
     /// It is cut into stations a step apart, each with a centre and two edges resting on the
-    /// land, which is what the trail's mesh, and later its riders, follow.
+    /// land, which is what the trail's mesh and its riders follow. Riders ask it where they are
+    /// after a distance, which way the trail heads there, and how tightly it turns.
     /// </summary>
     public sealed class Trail
     {
         /// <summary>Width of the riding surface, in metres.</summary>
         public const float Width = 2.4f;
 
+        /// <summary>How far the riding surface sits above the ground, in metres, so the land's facets never poke through it.</summary>
+        public const float SurfaceHeight = 0.2f;
+
         const float StationSpacing = 1.5f;
+        // Headings and turns are read over this distance either side of a point, in metres:
+        // the ground's facets make the line twitch from one station to the next.
+        const float HeadingSpan = 2f;
+        const float TurnSpan = 3f;
 
         readonly Vector3[] controlPoints;
         readonly Vector3[] centres;
         readonly Vector3[] lefts;
         readonly Vector3[] rights;
+        // Distance from the start of the trail to each station, along the ground.
+        readonly float[] distances;
 
         Trail(Vector3[] controlPoints, Vector3[] centres, Vector3[] lefts, Vector3[] rights, bool crossesWater)
         {
@@ -27,7 +37,13 @@ namespace BikeParkResort.Gameplay
             this.lefts = lefts;
             this.rights = rights;
             CrossesWater = crossesWater;
-            for (int station = 1; station < centres.Length; station++) Length += Vector3.Distance(centres[station - 1], centres[station]);
+            distances = new float[centres.Length];
+            for (int station = 1; station < centres.Length; station++)
+            {
+                distances[station] = distances[station - 1] + Vector3.Distance(centres[station - 1], centres[station]);
+            }
+
+            Length = distances[^1];
         }
 
         /// <summary>The points the player clicked, in order, from the start of the trail.</summary>
@@ -42,6 +58,45 @@ namespace BikeParkResort.Gameplay
 
         public Vector3 Left(int station) => lefts[station];
         public Vector3 Right(int station) => rights[station];
+
+        /// <summary>The point of the riding surface a distance from the start of the trail, in metres.</summary>
+        public Vector3 PointAt(float distance)
+        {
+            distance = Mathf.Clamp(distance, 0f, Length);
+            // The last station at or before that distance.
+            int station = System.Array.BinarySearch(distances, distance);
+            if (station < 0) station = ~station - 1;
+            station = Mathf.Clamp(station, 0, centres.Length - 2);
+
+            float span = distances[station + 1] - distances[station];
+            float progress = span > 0f ? (distance - distances[station]) / span : 0f;
+            return Vector3.Lerp(centres[station], centres[station + 1], progress) + Vector3.up * SurfaceHeight;
+        }
+
+        /// <summary>Which way the trail heads at a distance from its start, slope included. Its y is negative going downhill.</summary>
+        public Vector3 DirectionAt(float distance)
+        {
+            Vector3 direction = PointAt(distance + HeadingSpan) - PointAt(distance - HeadingSpan);
+            return direction.sqrMagnitude > 0f ? direction.normalized : Vector3.forward;
+        }
+
+        /// <summary>
+        /// How tightly the trail turns at a distance from its start, seen from above: one over
+        /// the radius of the turn, in metres. Positive turns right, negative left, zero is straight.
+        /// </summary>
+        public float CurvatureAt(float distance)
+        {
+            Vector2 before = Flat(PointAt(distance - TurnSpan));
+            Vector2 here = Flat(PointAt(distance));
+            Vector2 after = Flat(PointAt(distance + TurnSpan));
+            Vector2 into = here - before;
+            Vector2 away = after - here;
+            float product = into.magnitude * away.magnitude * (after - before).magnitude;
+            if (product < 0.0001f) return 0f;
+
+            // Twice the area of the triangle over the product of its sides is one over the radius of the circle through its corners.
+            return 2f * (into.y * away.x - into.x * away.y) / product;
+        }
 
         /// <summary>Lays a trail through points on the land. It takes two points to make one: with fewer there is none.</summary>
         public static Trail Through(IReadOnlyList<Vector3> points, Hill hill)
