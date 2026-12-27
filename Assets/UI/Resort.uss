@@ -1,0 +1,154 @@
+/* The look every panel of the game shares: its colours, and its buttons, sliders and fields. */
+
+:root {
+    --resort-surface: #FBF7EC;
+    --resort-surface-sunk: #EFE9D8;
+    --resort-field: #FFFFFF;
+    --resort-line: #D9D4C6;
+    --resort-text: #2B2D35;
+    --resort-text-muted: #636770;
+    --resort-accent: #D4522A;
+    --resort-accent-hover: #E4622F;
+    --resort-accent-pressed: #B94522;
+    --resort-on-accent: #FFFFFF;
+    --resort-danger: #A93226;
+    --resort-radius: 8px;
+}
+
+/* ---------- Buttons ---------- */
+
+.unity-button {
+    margin: 0;
+    padding: 9px 14px;
+    border-width: 1px;
+    border-radius: var(--resort-radius);
+    border-color: var(--resort-line);
+    background-color: var(--resort-field);
+    color: var(--resort-text);
+    font-size: 16px;
+    transition-duration: 0.12s;
+}
+
+.unity-button:hover:enabled {
+    background-color: var(--resort-surface-sunk);
+}
+
+.unity-button:active:enabled {
+    background-color: var(--resort-line);
+}
+
+.unity-button:focus {
+    border-color: var(--resort-text);
+}
+
+.unity-button:disabled {
+    opacity: 0.45;
+}
+
+.button--primary {
+    border-color: var(--resort-accent);
+    background-color: var(--resort-accent);
+    color: var(--resort-on-accent);
+    -unity-font-style: bold;
+}
+
+.button--primary:hover:enabled {
+    border-color: var(--resort-accent-hover);
+    background-color: var(--resort-accent-hover);
+}
+
+.button--primary:active:enabled {
+    border-color: var(--resort-accent-pressed);
+    background-color: var(--resort-accent-pressed);
+}
+
+/* ---------- One choice among a few ---------- */
+
+.unity-toggle-button-group {
+    margin: 0;
+}
+
+.unity-button-group__button {
+    flex-grow: 1;
+    flex-basis: 0;
+    padding: 8px 2px;
+    font-size: 14px;
+}
+
+.unity-button-group__button--left,
+.unity-button-group__button--mid {
+    margin-right: 4px;
+}
+
+.unity-button-group__button:checked {
+    border-color: var(--resort-text);
+    background-color: var(--resort-text);
+    color: var(--resort-surface);
+}
+
+.unity-button-group__button:checked:hover:enabled {
+    background-color: var(--resort-text);
+}
+
+/* ---------- Sliders ---------- */
+
+.unity-base-slider--horizontal {
+    margin: 0;
+    min-height: 26px;
+}
+
+.unity-base-slider--horizontal .unity-base-slider__drag-container {
+    margin-left: 2px;
+    margin-right: 2px;
+}
+
+.unity-base-slider--horizontal .unity-base-slider__tracker {
+    height: 6px;
+    margin-top: -3px;
+    border-width: 0;
+    border-radius: 3px;
+    background-color: var(--resort-line);
+}
+
+.unity-base-slider--horizontal .unity-base-slider__fill {
+    border-radius: 3px;
+    background-color: var(--resort-accent);
+}
+
+.unity-base-slider--horizontal .unity-base-slider__dragger {
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    border-width: 3px;
+    border-radius: 10px;
+    border-color: var(--resort-accent);
+    background-color: var(--resort-field);
+}
+
+.unity-base-slider--horizontal .unity-base-slider__dragger:hover {
+    border-color: var(--resort-accent-hover);
+}
+
+.unity-base-slider--horizontal .unity-base-slider__dragger-border {
+    display: none;
+}
+
+/* ---------- Fields ---------- */
+
+.unity-base-field {
+    margin: 0;
+}
+
+.unity-base-text-field__input {
+    padding: 9px 12px;
+    border-width: 1px;
+    border-radius: var(--resort-radius);
+    border-color: var(--resort-line);
+    background-color: var(--resort-field);
+    color: var(--resort-text);
+    font-size: 16px;
+}
+
+.unity-base-text-field:focus .unity-base-text-field__input {
+    border-color: var(--resort-text);
+}

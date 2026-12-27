@@ -12,7 +12,7 @@ namespace BikeParkResort.Tests
 {
     /// <summary>
     /// Makes mountains in the resort itself: the one a game starts on, the one a seed and
-    /// settings ask for, and the one the player rolls with R.
+    /// settings ask for, and the one that takes the place of another.
     /// </summary>
     public sealed class MountainTests : InputTestFixture
     {
@@ -24,14 +24,13 @@ namespace BikeParkResort.Tests
             return new MountainSettings { Summits = 2, Relief = 0.5f, Forest = forest, Water = water };
         }
 
-        Keyboard keyboard;
         Mountain mountain;
 
         // UnitySetUp runs before the fixture's SetUp resets the input system, so each test
         // loads the scene itself, and the scene goes away before the fixture's TearDown.
         IEnumerator LoadResort()
         {
-            keyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.AddDevice<Keyboard>();
             InputSystem.AddDevice<Mouse>();
             yield return SceneManager.LoadSceneAsync(Resort);
             mountain = Object.FindAnyObjectByType<Mountain>();
@@ -183,10 +182,10 @@ namespace BikeParkResort.Tests
         }
 
         [UnityTest]
-        public IEnumerator Rolls_a_new_mountain_on_R_and_clears_what_was_built()
+        public IEnumerator Clears_what_was_built_when_another_mountain_takes_its_place()
         {
             yield return LoadResort();
-            TestMountain.MakeOn(mountain);
+            TestMountain.StartGameOn(mountain);
             var network = Object.FindAnyObjectByType<TrailNetwork>();
             var riders = Object.FindAnyObjectByType<Riders>();
             Camera cam = Camera.main;
@@ -196,12 +195,9 @@ namespace BikeParkResort.Tests
             Assert.That(riders.All, Has.Count.EqualTo(1));
             yield return null;
 
-            Press(keyboard.rKey);
-            yield return null;
-            Release(keyboard.rKey);
+            mountain.Generate(TestMountain.Seed + 1, before.Settings);
             yield return null;
 
-            Assert.That(mountain.Seed, Is.Not.EqualTo(TestMountain.Seed));
             Assert.That(mountain.Shape, Is.Not.SameAs(before));
             Assert.That(mountain.Shape.Settings, Is.EqualTo(before.Settings), "the same settings, another draw");
             Assert.That(network.Trails, Is.Empty, "the trails went with the old mountain");

@@ -86,7 +86,8 @@ namespace BikeParkResort.Gameplay
         {
             Vector2 pointer = pointerAction.ReadValue<Vector2>();
             Vector3 under = default;
-            bool onLand = cam.pixelRect.Contains(pointer) && mountain.TryPick(cam.ScreenPointToRay(pointer), out under);
+            // A click on a panel is the panel's.
+            bool onLand = !UiInput.IsOver(pointer) && cam.pixelRect.Contains(pointer) && mountain.TryPick(cam.ScreenPointToRay(pointer), out under);
 
             // The trail a click here would give, if a click here can add a point at all.
             Trail candidate = null;

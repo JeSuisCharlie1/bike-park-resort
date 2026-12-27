@@ -1,0 +1,113 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:l="UnityEngine.Localization">
+    <ui:Style src="NewGameScreen.uss" />
+    <ui:VisualElement name="newGameScreen" class="new-game" picking-mode="Ignore">
+        <ui:VisualElement name="panel" class="new-game__panel">
+            <ui:Label name="title" class="new-game__title">
+                <Bindings>
+                    <l:LocalizedString property="text" table="UI" entry="newGame.title" />
+                </Bindings>
+            </ui:Label>
+            <ui:Label name="hint" class="new-game__hint">
+                <Bindings>
+                    <l:LocalizedString property="text" table="UI" entry="newGame.hint" />
+                </Bindings>
+            </ui:Label>
+
+            <ui:VisualElement class="gauge">
+                <ui:VisualElement class="gauge__header">
+                    <ui:Label class="gauge__name">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.summits" />
+                        </Bindings>
+                    </ui:Label>
+                    <ui:Label name="summitsValue" class="gauge__value" />
+                </ui:VisualElement>
+                <ui:SliderInt name="summits" low-value="1" high-value="3" value="2" fill="true" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="gauge">
+                <ui:VisualElement class="gauge__header">
+                    <ui:Label class="gauge__name">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.relief" />
+                        </Bindings>
+                    </ui:Label>
+                </ui:VisualElement>
+                <ui:Slider name="relief" low-value="0" high-value="1" value="0.5" fill="true" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="gauge">
+                <ui:VisualElement class="gauge__header">
+                    <ui:Label class="gauge__name">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.forest" />
+                        </Bindings>
+                    </ui:Label>
+                </ui:VisualElement>
+                <ui:Slider name="forest" low-value="0" high-value="1" value="0.5" fill="true" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="gauge">
+                <ui:VisualElement class="gauge__header">
+                    <ui:Label class="gauge__name">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.water" />
+                        </Bindings>
+                    </ui:Label>
+                </ui:VisualElement>
+                <ui:ToggleButtonGroup name="water">
+                    <ui:Button name="waterNone">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.water.none" />
+                        </Bindings>
+                    </ui:Button>
+                    <ui:Button name="waterLake">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.water.lake" />
+                        </Bindings>
+                    </ui:Button>
+                    <ui:Button name="waterLakeAndStream">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.water.lakeAndStream" />
+                        </Bindings>
+                    </ui:Button>
+                </ui:ToggleButtonGroup>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="gauge">
+                <ui:VisualElement class="gauge__header">
+                    <ui:Label class="gauge__name">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.seed" />
+                        </Bindings>
+                    </ui:Label>
+                </ui:VisualElement>
+                <ui:VisualElement class="seed">
+                    <ui:IntegerField name="seed" is-delayed="true" class="seed__field" />
+                    <ui:Button name="newMap">
+                        <Bindings>
+                            <l:LocalizedString property="text" table="UI" entry="newGame.newMap" />
+                        </Bindings>
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:Label name="warning" class="new-game__warning">
+                <Bindings>
+                    <l:LocalizedString property="text" table="UI" entry="newGame.unplayable" />
+                </Bindings>
+            </ui:Label>
+
+            <ui:Button name="start" class="button--primary new-game__start">
+                <Bindings>
+                    <l:LocalizedString property="text" table="UI" entry="newGame.start" />
+                </Bindings>
+            </ui:Button>
+
+            <ui:ToggleButtonGroup name="languages" class="new-game__languages">
+                <ui:Button name="languageFrench" text="Français" />
+                <ui:Button name="languageEnglish" text="English" />
+            </ui:ToggleButtonGroup>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

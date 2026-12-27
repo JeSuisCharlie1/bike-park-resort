@@ -1,4 +1,5 @@
 using BikeParkResort.Gameplay;
+using UnityEngine;
 
 namespace BikeParkResort.Tests
 {
@@ -11,5 +12,16 @@ namespace BikeParkResort.Tests
         public const int Seed = 7;
 
         public static void MakeOn(Mountain mountain) => mountain.Generate(Seed, MountainSettings.Default);
+
+        /// <summary>
+        /// Starts the game on the tests' mountain: the new-game screen is closed, the trail
+        /// tool is free, and the view shows the whole resort without waiting for its glide.
+        /// </summary>
+        public static void StartGameOn(Mountain mountain)
+        {
+            MakeOn(mountain);
+            Object.FindAnyObjectByType<NewGameScreen>().Begin();
+            Object.FindAnyObjectByType<IsoCameraRig>().SnapToStart();
+        }
     }
 }

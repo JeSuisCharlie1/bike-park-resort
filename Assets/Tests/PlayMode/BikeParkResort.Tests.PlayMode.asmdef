@@ -5,6 +5,8 @@
         "BikeParkResort.Gameplay",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
+        "Unity.Localization",
+        "Unity.ResourceManager",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

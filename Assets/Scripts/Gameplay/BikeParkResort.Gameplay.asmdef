@@ -2,7 +2,9 @@
     "name": "BikeParkResort.Gameplay",
     "rootNamespace": "BikeParkResort.Gameplay",
     "references": [
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Localization",
+        "Unity.ResourceManager"
     ],
     "autoReferenced": true
 }

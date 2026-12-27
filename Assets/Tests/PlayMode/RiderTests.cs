@@ -50,7 +50,7 @@ namespace BikeParkResort.Tests
             network = Object.FindAnyObjectByType<TrailNetwork>();
             riders = Object.FindAnyObjectByType<Riders>();
             Assert.That(riders, Is.Not.Null);
-            TestMountain.MakeOn(mountain);
+            TestMountain.StartGameOn(mountain);
             LayOutTrails();
             yield return null;
             Time.timeScale = FastMotion;

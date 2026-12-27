@@ -59,6 +59,8 @@ namespace BikeParkResort.Gameplay
         float size;
         // Half the height of the view that shows the whole resort, in metres.
         float fullViewSize;
+        // Share of the screen's width, from its left edge, that a panel covers.
+        float coveredLeft;
 
         void Awake()
         {
@@ -106,15 +108,40 @@ namespace BikeParkResort.Gameplay
         /// <summary>Puts the view back where a game starts: the whole resort in frame, looking up the mountain.</summary>
         public void SnapToStart()
         {
-            targetYaw = yaw = startYaw;
-            Frame(mountain.Outline());
+            AimAtStart();
+            yaw = targetYaw;
+            size = targetSize;
+            focus = targetFocus;
             Apply();
         }
 
-        /// <summary>Fits a set of points in the view, whatever the shape of the screen.</summary>
+        /// <summary>
+        /// Leaves the left of the screen to a panel that covers a share of its width: the
+        /// whole resort is framed again in what is left, at once or in a glide.
+        /// </summary>
+        public void KeepClearOf(float leftShare, bool glide)
+        {
+            leftShare = Mathf.Clamp(leftShare, 0f, 0.8f);
+            if (Mathf.Approximately(leftShare, coveredLeft)) return;
+
+            coveredLeft = leftShare;
+            if (glide) AimAtStart();
+            else SnapToStart();
+        }
+
+        void AimAtStart()
+        {
+            targetYaw = startYaw;
+            Frame(mountain.Outline());
+        }
+
+        /// <summary>
+        /// Aims the view so that a set of points fits in the part of the screen no panel
+        /// covers, whatever the shape of the screen.
+        /// </summary>
         void Frame(Vector3[] points)
         {
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+            Quaternion rotation = Quaternion.Euler(pitch, targetYaw, 0f);
             Vector3 right = rotation * Vector3.right;
             Vector3 up = rotation * Vector3.up;
 
@@ -131,15 +158,18 @@ namespace BikeParkResort.Gameplay
             }
 
             const float Margin = 1.04f;
-            fullViewSize = Mathf.Max(max.y - min.y, (max.x - min.x) / cam.aspect) * 0.5f * Margin;
-            targetSize = size = fullViewSize;
+            float freeAspect = cam.aspect * (1f - coveredLeft);
+            fullViewSize = Mathf.Max(max.y - min.y, (max.x - min.x) / freeAspect) * 0.5f * Margin;
+            targetSize = fullViewSize;
 
             // The camera looks at a point on the ground. Slide that point along the view's
             // heading until the middle of the points sits in the middle of the picture: the
             // further the point, and the higher the ground under it, the lower they appear.
             Vector2 middle = (min + max) * 0.5f;
-            Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
-            Vector3 across = heading * Vector3.right * middle.x;
+            Quaternion heading = Quaternion.Euler(0f, targetYaw, 0f);
+            // The middle of the free part of the screen is to the right of the screen's own.
+            float aside = coveredLeft * fullViewSize * cam.aspect;
+            Vector3 across = heading * Vector3.right * (middle.x - aside);
             Vector3 forward = heading * Vector3.forward;
             float near = -reach;
             float far = reach;
@@ -152,9 +182,8 @@ namespace BikeParkResort.Gameplay
                 else far = mid;
             }
 
-            focus = across + forward * ((near + far) * 0.5f);
-            focus.y = GroundHeight(focus);
-            targetFocus = focus;
+            targetFocus = across + forward * ((near + far) * 0.5f);
+            targetFocus.y = GroundHeight(targetFocus);
         }
 
         void Update()
@@ -167,20 +196,24 @@ namespace BikeParkResort.Gameplay
             // The view is tilted: sliding the ground away from the camera moves the picture by only this share.
             float foreshortening = Mathf.Sin(pitch * Mathf.Deg2Rad);
 
-            Vector2 slide = slideAction.ReadValue<Vector2>();
+            // Keys that write in a field move nothing, and the mouse over a panel is the panel's.
+            bool typing = UiInput.IsTyping;
+            bool overPanel = UiInput.IsOver(pointerAction.ReadValue<Vector2>());
+
+            Vector2 slide = typing ? Vector2.zero : slideAction.ReadValue<Vector2>();
             targetFocus += (right * slide.x + forward * slide.y) * (keySlideSpeed * 2f * targetSize * dt);
-            targetYaw += turnAction.ReadValue<float>() * keyTurnSpeed * dt;
+            if (!typing) targetYaw += turnAction.ReadValue<float>() * keyTurnSpeed * dt;
 
             Vector2 drag = pointerDeltaAction.ReadValue<Vector2>();
-            if (turnDragAction.IsPressed()) targetYaw += drag.x * dragTurnSpeed;
-            if (slideDragAction.IsPressed())
+            if (turnDragAction.IsPressed() && !overPanel) targetYaw += drag.x * dragTurnSpeed;
+            if (slideDragAction.IsPressed() && !overPanel)
             {
                 // The ground under the pointer follows it.
                 float metresPerPixel = 2f * size / cam.pixelHeight;
                 targetFocus -= (right * drag.x + forward * (drag.y / foreshortening)) * metresPerPixel;
             }
 
-            float scroll = scrollAction.ReadValue<Vector2>().y;
+            float scroll = overPanel ? 0f : scrollAction.ReadValue<Vector2>().y;
             if (scroll != 0f) Zoom(scroll, right, forward, foreshortening);
 
             float reach = mountain != null ? mountain.Shape.HalfSize : 0f;
