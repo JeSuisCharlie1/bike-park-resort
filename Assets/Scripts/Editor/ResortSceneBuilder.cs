@@ -40,7 +40,8 @@ namespace BikeParkResort.Editor
             BuildLight();
             Hill hill = BuildHill(land, water);
             Camera camera = BuildCamera(hill);
-            BuildTrails(hill, camera, land);
+            TrailNetwork trails = BuildTrails(hill, camera, land);
+            BuildRiders(trails, land);
             BuildLook(look);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -227,7 +228,7 @@ namespace BikeParkResort.Editor
             return camera;
         }
 
-        static void BuildTrails(Hill hill, Camera camera, Material land)
+        static TrailNetwork BuildTrails(Hill hill, Camera camera, Material land)
         {
             var network = new GameObject("Trails").AddComponent<TrailNetwork>();
             SetReference(network, "hill", hill);
@@ -238,6 +239,14 @@ namespace BikeParkResort.Editor
             SetReference(tool, "hill", hill);
             SetReference(tool, "network", network);
             SetReference(tool, "preview", Part(network.transform, "Preview", land, castShadows: false));
+            return network;
+        }
+
+        static void BuildRiders(TrailNetwork trails, Material land)
+        {
+            var riders = new GameObject("Riders").AddComponent<Riders>();
+            SetReference(riders, "network", trails);
+            SetReference(riders, "material", land);
         }
 
         static void BuildLook(VolumeProfile look)

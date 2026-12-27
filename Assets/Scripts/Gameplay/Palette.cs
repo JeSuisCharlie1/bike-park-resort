@@ -34,6 +34,14 @@ namespace BikeParkResort.Gameplay
         public static readonly Color LeafLight = Hex(0x92C655);
         public static readonly Color LeafDark = Hex(0x62A348);
 
+        // Riders
+        public static readonly Color TyreLight = Hex(0x4A4D57);
+        public static readonly Color TyreDark = Hex(0x2B2D35);
+        public static readonly Color JerseyLight = Hex(0x3F86E0);
+        public static readonly Color JerseyDark = Hex(0x2C62B4);
+        public static readonly Color HelmetLight = Hex(0xF8F5EC);
+        public static readonly Color HelmetDark = Hex(0xD9D4C6);
+
         // Water, sky and light
         public static readonly Color Water = Hex(0x5CBCD0);
         public static readonly Color Sky = Hex(0xCDEBF3);

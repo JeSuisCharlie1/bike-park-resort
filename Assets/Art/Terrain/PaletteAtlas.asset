@@ -13,8 +13,8 @@ Texture2D:
   m_IsAlphaChannelOptional: 0
   serializedVersion: 4
   m_Width: 2
-  m_Height: 11
-  m_CompleteImageSize: 88
+  m_Height: 14
+  m_CompleteImageSize: 112
   m_MipsStripped: 0
   m_TextureFormat: 4
   m_MipCount: 1
@@ -39,8 +39,8 @@ Texture2D:
   m_LightmapFormat: 0
   m_ColorSpace: 1
   m_PlatformBlob: 
-  image data: 88
-  _typelessdata: 76b259ffa9d46fff558e50ff6fa858ffadc579ffcfdb8eff918e8affbdb7acffd8c794ffeddfb0ff9e7552ffbc8f64ff6f5e55ff8c7767ff6c4731ff8c603eff2d6d58ff43936dff62a348ff92c655ffd4522afff26b3aff
+  image data: 112
+  _typelessdata: 76b259ffa9d46fff558e50ff6fa858ffadc579ffcfdb8eff918e8affbdb7acffd8c794ffeddfb0ff9e7552ffbc8f64ff6f5e55ff8c7767ff6c4731ff8c603eff2d6d58ff43936dff62a348ff92c655ffd4522afff26b3aff2b2d35ff4a4d57ff2c62b4ff3f86e0ffd9d4c6fff8f5ecff
   m_StreamData:
     serializedVersion: 2
     offset: 0
