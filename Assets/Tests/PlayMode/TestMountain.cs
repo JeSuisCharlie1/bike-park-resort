@@ -14,8 +14,9 @@ namespace BikeParkResort.Tests
         public static void MakeOn(Mountain mountain) => mountain.Generate(Seed, MountainSettings.Default);
 
         /// <summary>
-        /// Starts the game on the tests' mountain: the new-game screen is closed, the trail
-        /// tool is free, and the view shows the whole resort without waiting for its glide.
+        /// Starts the game on the tests' mountain: the new-game screen is closed, the build
+        /// bar is up with nothing in hand, and the view shows the whole resort without waiting
+        /// for its glide.
         /// </summary>
         public static void StartGameOn(Mountain mountain)
         {

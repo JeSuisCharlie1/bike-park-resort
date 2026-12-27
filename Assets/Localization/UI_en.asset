@@ -70,6 +70,14 @@ MonoBehaviour:
     m_Localized: Start
     m_Metadata:
       m_Items: []
+  - m_Id: 53318935109632
+    m_Localized: Trails
+    m_Metadata:
+      m_Items: []
+  - m_Id: 53318939303936
+    m_Localized: "Click: add a point  \xB7  Enter or double click: build  \xB7  Backspace: take a point back  \xB7  Esc: cancel"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

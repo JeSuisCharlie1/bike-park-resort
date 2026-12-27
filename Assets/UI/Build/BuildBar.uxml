@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:l="UnityEngine.Localization">
+    <ui:Style src="BuildBar.uss" />
+    <ui:VisualElement name="buildBar" class="build-bar" picking-mode="Ignore">
+        <ui:Label name="hint" class="build-bar__hint">
+            <Bindings>
+                <l:LocalizedString property="text" table="UI" entry="build.trails.hint" />
+            </Bindings>
+        </ui:Label>
+        <ui:VisualElement name="tools" class="build-bar__tools">
+            <ui:Button name="trails" class="build-bar__tool" focusable="false">
+                <ui:Label class="build-bar__tool-name" picking-mode="Ignore">
+                    <Bindings>
+                        <l:LocalizedString property="text" table="UI" entry="build.trails" />
+                    </Bindings>
+                </ui:Label>
+                <ui:Label text="1" class="build-bar__key" picking-mode="Ignore" />
+            </ui:Button>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
