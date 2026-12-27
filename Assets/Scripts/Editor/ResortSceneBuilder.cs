@@ -6,12 +6,14 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 namespace BikeParkResort.Editor
 {
     /// <summary>
-    /// Builds the resort scene from code: the mountain, its light and mood, the isometric camera
-    /// and the trail tool. Rerun it to reset the scene, or after changing the palette.
+    /// Builds the resort scene from code: the mountain, its light and mood, the isometric camera,
+    /// the trail tool and the new-game screen. Rerun it to reset the scene, or after changing
+    /// the palette or the game's texts.
     /// </summary>
     public static class ResortSceneBuilder
     {
@@ -25,6 +27,10 @@ namespace BikeParkResort.Editor
         const string TableShadowMaterialPath = ArtRoot + "/TableShadow.mat";
         const string TableShadowShader = "Bike Park Resort/Table Shadow";
         const string LookPath = "Assets/Settings/ResortLook.asset";
+        const string UiRoot = "Assets/UI";
+        const string ThemePath = UiRoot + "/Resort.tss";
+        const string PanelSettingsPath = UiRoot + "/ResortPanel.asset";
+        const string NewGameLayoutPath = UiRoot + "/NewGame/NewGameScreen.uxml";
 
 
         [MenuItem("Bike Park Resort/Build Resort Scene")]
@@ -35,6 +41,8 @@ namespace BikeParkResort.Editor
             Material water = CreateWaterMaterial(atlas);
             VolumeProfile look = CreateLook();
             SceneryKit kit = SceneryKitBaker.Bake();
+            GameTextsBaker.Bake();
+            PanelSettings panel = CreatePanelSettings();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             BuildLight();
@@ -44,6 +52,7 @@ namespace BikeParkResort.Editor
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
             BuildRiders(trails, land);
+            BuildNewGameScreen(panel, mountain, rig, trails.GetComponent<TrailTool>());
             BuildLook(look);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -199,7 +208,6 @@ namespace BikeParkResort.Editor
             scenery.transform.SetParent(mountain.transform, false);
             SetReference(mountain, "scenery", scenery.transform);
             SetReference(mountain, "water", Part(mountain.transform, "Water", water, castShadows: false));
-            SetReference(mountain.gameObject.AddComponent<MountainRoller>(), "mountain", mountain);
             mountain.Rebuild();
             return mountain;
         }
@@ -288,6 +296,51 @@ namespace BikeParkResort.Editor
             var riders = new GameObject("Riders").AddComponent<Riders>();
             SetReference(riders, "network", trails);
             SetReference(riders, "material", land);
+        }
+
+        /// <summary>
+        /// The panel every screen of the game is drawn on. Its size follows the height of the
+        /// screen, so a screen laid out for 1080 lines looks the same on any other.
+        /// </summary>
+        static PanelSettings CreatePanelSettings()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath);
+            if (theme == null) throw new System.InvalidOperationException($"The theme '{ThemePath}' is missing from the project.");
+
+            var panel = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            if (panel == null)
+            {
+                panel = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(panel, PanelSettingsPath);
+            }
+
+            panel.themeStyleSheet = theme;
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(1920, 1080);
+            panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            panel.match = 1f;
+            EditorUtility.SetDirty(panel);
+            return panel;
+        }
+
+        static void BuildNewGameScreen(PanelSettings panel, Mountain mountain, IsoCameraRig rig, TrailTool tool)
+        {
+            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(NewGameLayoutPath);
+            if (layout == null) throw new System.InvalidOperationException($"The layout '{NewGameLayoutPath}' is missing from the project.");
+
+            var document = new GameObject("New Game Screen").AddComponent<UIDocument>();
+            document.panelSettings = panel;
+            document.visualTreeAsset = layout;
+
+            var screen = document.gameObject.AddComponent<NewGameScreen>();
+            SetReference(screen, "mountain", mountain);
+            SetReference(screen, "rig", rig);
+            // No trail is drawn on a mountain the player may still change.
+            var serialized = new SerializedObject(screen);
+            SerializedProperty held = serialized.FindProperty("heldUntilStart");
+            held.arraySize = 1;
+            held.GetArrayElementAtIndex(0).objectReferenceValue = tool;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void BuildLook(VolumeProfile look)

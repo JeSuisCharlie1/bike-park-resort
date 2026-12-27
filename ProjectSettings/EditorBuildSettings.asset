@@ -9,4 +9,6 @@ EditorBuildSettings:
     path: Assets/Scenes/Resort.unity
     guid: f6b10fa32b23a48ad89bb278868a0d78
   m_configObjects:
+    com.unity.addressableassets: {fileID: 11400000, guid: c43a07467c55c4c25b4b3a7abcdc7e2a, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.localization.settings: {fileID: 11400000, guid: 5aa980f4f019a4c3a85aa9a141368292, type: 2}

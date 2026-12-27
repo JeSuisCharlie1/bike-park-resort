@@ -1,0 +1,93 @@
+/* The screen fills the view; only its panel takes the pointer. */
+.new-game {
+    flex-grow: 1;
+    flex-direction: row;
+    align-items: center;
+    padding: 36px;
+}
+
+.new-game--closed {
+    display: none;
+}
+
+.new-game__panel {
+    width: 440px;
+    padding: 30px;
+    border-width: 1px;
+    border-radius: 18px;
+    border-color: var(--resort-line);
+    background-color: var(--resort-surface);
+    color: var(--resort-text);
+}
+
+.new-game__title {
+    margin-bottom: 4px;
+    padding: 0;
+    font-size: 32px;
+    -unity-font-style: bold;
+}
+
+.new-game__hint {
+    margin-bottom: 22px;
+    padding: 0;
+    color: var(--resort-text-muted);
+    font-size: 15px;
+    white-space: normal;
+}
+
+.gauge {
+    margin-bottom: 16px;
+}
+
+.gauge__header {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.gauge__name {
+    padding: 0;
+    font-size: 16px;
+    -unity-font-style: bold;
+}
+
+.gauge__value {
+    padding: 0;
+    color: var(--resort-text-muted);
+    font-size: 16px;
+}
+
+.seed {
+    flex-direction: row;
+}
+
+.seed__field {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 8px;
+}
+
+.new-game__warning {
+    display: none;
+    margin-bottom: 12px;
+    padding: 0;
+    color: var(--resort-danger);
+    font-size: 14px;
+    white-space: normal;
+}
+
+.new-game__warning--shown {
+    display: flex;
+}
+
+.new-game__start {
+    margin-top: 8px;
+    padding: 14px;
+    font-size: 19px;
+}
+
+.new-game__languages {
+    align-self: center;
+    width: 220px;
+    margin-top: 18px;
+}

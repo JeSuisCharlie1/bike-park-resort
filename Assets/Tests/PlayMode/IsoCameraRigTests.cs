@@ -34,7 +34,7 @@ namespace BikeParkResort.Tests
             cam = Camera.main;
             Assert.That(mountain, Is.Not.Null);
             Assert.That(rig, Is.Not.Null);
-            TestMountain.MakeOn(mountain);
+            TestMountain.StartGameOn(mountain);
             // Park the pointer in the middle of the view: a zoom then leaves the focus where it is.
             Set(mouse.position, cam.pixelRect.center);
             yield return null;
@@ -118,6 +118,7 @@ namespace BikeParkResort.Tests
             yield return null;
             float depth = Vector3.Dot(rig.transform.position - cam.transform.position, cam.transform.forward);
             Vector3 under = cam.ViewportToWorldPoint(new Vector3(aim.x, aim.y, depth));
+            float height = rig.transform.position.y;
 
             for (int notch = 0; notch < 4; notch++)
             {
@@ -128,8 +129,8 @@ namespace BikeParkResort.Tests
             yield return new WaitForSeconds(0.6f);
 
             Assert.That(cam.orthographicSize, Is.LessThan(startSize * 0.6f), "scrolling up zooms in");
-            Vector3 seen = cam.WorldToViewportPoint(under);
-            // Not exact: the view also follows the height of the ground as it slides.
+            // The view rides the ground as it slides: the place is looked for as much higher as the view went.
+            Vector3 seen = cam.WorldToViewportPoint(under + Vector3.up * (rig.transform.position.y - height));
             Assert.That(seen.x, Is.EqualTo(aim.x).Within(0.06f), "the place under the pointer stays under it");
             Assert.That(seen.y, Is.EqualTo(aim.y).Within(0.06f), "the place under the pointer stays under it");
         }

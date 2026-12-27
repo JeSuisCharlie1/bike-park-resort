@@ -45,6 +45,10 @@ namespace BikeParkResort.Gameplay
         // Room for the trees that stand on the heights.
         const float TallestTree = 19f;
 
+        /// <summary>The seeds a game draws from, and the ones a player can type.</summary>
+        public const int LowestSeed = 1;
+        public const int HighestSeed = 999_999;
+
         readonly List<Mesh> meshes = new();
         readonly Dictionary<Vector2Int, MeshFilter> sceneryPieces = new();
         readonly HashSet<Vector2Int> cleared = new();
@@ -118,10 +122,8 @@ namespace BikeParkResort.Gameplay
             Rebuild();
         }
 
-        /// <summary>Makes another mountain with the same settings.</summary>
-        public void Roll() => Generate(NewSeed(), settings);
-
-        static int NewSeed() => new System.Random().Next(1, 1_000_000);
+        /// <summary>A seed drawn at random, for a mountain nobody has seen.</summary>
+        public static int NewSeed() => new System.Random().Next(LowestSeed, HighestSeed + 1);
 
         /// <summary>Height of the land at a point, in metres. Outside the land, the height at its nearest edge.</summary>
         public float HeightAt(float x, float z)

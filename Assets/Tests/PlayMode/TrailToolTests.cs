@@ -43,7 +43,7 @@ namespace BikeParkResort.Tests
             cam = Camera.main;
             Assert.That(network, Is.Not.Null);
             Assert.That(tool, Is.Not.Null);
-            TestMountain.MakeOn(mountain);
+            TestMountain.StartGameOn(mountain);
             var station = new Vector2(mountain.Shape.BaseStation.x, mountain.Shape.BaseStation.z);
             meadowStart = station + new Vector2(-50f, -28f);
             meadowMiddle = station + new Vector2(6f, -12f);
