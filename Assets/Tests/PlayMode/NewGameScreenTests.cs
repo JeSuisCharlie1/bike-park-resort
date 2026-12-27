@@ -27,6 +27,7 @@ namespace BikeParkResort.Tests
         Mountain mountain;
         NewGameScreen screen;
         TrailTool tool;
+        BuildBar bar;
         IsoCameraRig rig;
         Camera cam;
         VisualElement root;
@@ -41,6 +42,7 @@ namespace BikeParkResort.Tests
             mountain = Object.FindAnyObjectByType<Mountain>();
             screen = Object.FindAnyObjectByType<NewGameScreen>();
             tool = Object.FindAnyObjectByType<TrailTool>(FindObjectsInactive.Include);
+            bar = Object.FindAnyObjectByType<BuildBar>(FindObjectsInactive.Include);
             rig = Object.FindAnyObjectByType<IsoCameraRig>();
             cam = Camera.main;
             Assert.That(screen, Is.Not.Null);
@@ -73,6 +75,7 @@ namespace BikeParkResort.Tests
             Assert.That(root.Q<Label>("warning").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
 
             Assert.That(tool.enabled, Is.False, "no trail on a mountain the player may still change");
+            Assert.That(bar.enabled, Is.False, "and nothing to build with");
             yield return ClickAt(cam.WorldToScreenPoint(mountain.Shape.BaseStation));
             Assert.That(tool.Points, Is.Empty);
         }
@@ -198,7 +201,8 @@ namespace BikeParkResort.Tests
             Assert.That(started, Is.EqualTo(1));
             Assert.That(mountain.Settings.Forest, Is.EqualTo(0.9f).Within(0.0001f), "the game starts on what the gauges showed, settled or not");
             Assert.That(root.Q("newGameScreen").resolvedStyle.display, Is.EqualTo(DisplayStyle.None), "the screen is gone");
-            Assert.That(tool.enabled, Is.True, "trails can be drawn");
+            Assert.That(bar.isActiveAndEnabled, Is.True, "the build bar comes up");
+            Assert.That(tool.enabled, Is.False, "nothing is in hand until the player picks a tool");
 
             // The mountain is the game's from now on.
             int seed = mountain.Seed;
@@ -222,9 +226,10 @@ namespace BikeParkResort.Tests
                 Assert.That(seen.y, Is.InRange(0f, 1f));
             }
 
+            bar.PickUpTrailTool();
             Vector3 station = mountain.Shape.BaseStation;
             yield return ClickAt(cam.WorldToScreenPoint(station));
-            Assert.That(tool.Points, Has.Count.EqualTo(1), "a click on the land now places a trail's first point");
+            Assert.That(tool.Points, Has.Count.EqualTo(1), "with the trails picked, a click on the land places a trail's first point");
         }
 
         [UnityTest]

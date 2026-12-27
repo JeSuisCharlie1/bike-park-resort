@@ -41,6 +41,9 @@ namespace BikeParkResort.Editor
             ("newGame.newMap", "New map", "Nouvelle carte"),
             ("newGame.unplayable", "This seed gives no mountain to play on with these settings. Try another one.", "Cette graine ne donne pas de montagne jouable avec ces réglages. Essayez-en une autre."),
             ("newGame.start", "Start", "Commencer"),
+            ("build.trails", "Trails", "Pistes"),
+            ("build.trails.hint", "Click: add a point  ·  Enter or double click: build  ·  Backspace: take a point back  ·  Esc: cancel",
+                "Clic : poser un point  ·  Entrée ou double-clic : construire  ·  Retour arrière : reprendre un point  ·  Échap : annuler"),
         };
 
         [MenuItem("Bike Park Resort/Bake Game Texts")]

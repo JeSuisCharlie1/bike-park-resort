@@ -39,11 +39,13 @@ namespace BikeParkResort.Tests
             yield return SceneManager.LoadSceneAsync(Resort);
             mountain = Object.FindAnyObjectByType<Mountain>();
             network = Object.FindAnyObjectByType<TrailNetwork>();
-            tool = Object.FindAnyObjectByType<TrailTool>();
+            tool = Object.FindAnyObjectByType<TrailTool>(FindObjectsInactive.Include);
             cam = Camera.main;
             Assert.That(network, Is.Not.Null);
             Assert.That(tool, Is.Not.Null);
             TestMountain.StartGameOn(mountain);
+            // The player has picked the trails from the build bar.
+            Object.FindAnyObjectByType<BuildBar>().PickUpTrailTool();
             var station = new Vector2(mountain.Shape.BaseStation.x, mountain.Shape.BaseStation.z);
             meadowStart = station + new Vector2(-50f, -28f);
             meadowMiddle = station + new Vector2(6f, -12f);

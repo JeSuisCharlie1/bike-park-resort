@@ -7,6 +7,7 @@ namespace BikeParkResort.Gameplay
     /// <summary>
     /// Draws trails with the mouse. Each click on the land adds a point, and the trail curves
     /// through the points in the order they were placed; a preview follows the pointer.
+    /// The player picks the tool up from the build bar; put away, it leaves nothing on the land.
     /// Click: add a point. Enter or a double click: build the trail.
     /// Backspace: take the last point back. Escape: drop the drawing.
     /// </summary>
@@ -67,6 +68,9 @@ namespace BikeParkResort.Gameplay
         {
             foreach (InputAction action in Actions()) action.Disable();
             network.Cleared -= DropDrawing;
+            // Put away, the tool takes its drawing with it: the half-drawn trail and the post under the pointer.
+            DropDrawing();
+            if (preview != null) preview.sharedMesh = null;
         }
 
         /// <summary>Forgets the trail being drawn, and has the preview drawn again.</summary>

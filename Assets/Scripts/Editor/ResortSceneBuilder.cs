@@ -33,6 +33,7 @@ namespace BikeParkResort.Editor
         const string ThemePath = UiRoot + "/Resort.tss";
         const string PanelSettingsPath = UiRoot + "/ResortPanel.asset";
         const string NewGameLayoutPath = UiRoot + "/NewGame/NewGameScreen.uxml";
+        const string BuildBarLayoutPath = UiRoot + "/Build/BuildBar.uxml";
 
 
         [MenuItem("Bike Park Resort/Build Resort Scene")]
@@ -56,8 +57,9 @@ namespace BikeParkResort.Editor
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
             BuildRiders(trails, land);
-            // No trail is drawn on a mountain the player may still change, and the day waits for the game to start.
-            BuildNewGameScreen(panel, mountain, rig, trails.GetComponent<TrailTool>(), day);
+            // Nothing is built on a mountain the player may still change, and the day waits for the game to start.
+            BuildBar bar = BuildBuildBar(panel, trails.GetComponent<TrailTool>());
+            BuildNewGameScreen(panel, mountain, rig, bar, day);
             BuildLook(look);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -330,6 +332,8 @@ namespace BikeParkResort.Editor
             SetReference(tool, "mountain", mountain);
             SetReference(tool, "network", network);
             SetReference(tool, "preview", Part(network.transform, "Preview", land, castShadows: false));
+            // Put away until the player picks it from the build bar.
+            tool.enabled = false;
             return network;
         }
 
@@ -365,15 +369,29 @@ namespace BikeParkResort.Editor
             return panel;
         }
 
-        static void BuildNewGameScreen(PanelSettings panel, Mountain mountain, IsoCameraRig rig, params Behaviour[] heldUntilStart)
+        /// <summary>The bar the player picks what to build from. The only tool on it so far is the trails'.</summary>
+        static BuildBar BuildBuildBar(PanelSettings panel, TrailTool trailTool)
         {
-            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(NewGameLayoutPath);
-            if (layout == null) throw new System.InvalidOperationException($"The layout '{NewGameLayoutPath}' is missing from the project.");
+            var bar = BuildScreen("Build Bar", panel, BuildBarLayoutPath).gameObject.AddComponent<BuildBar>();
+            SetReference(bar, "trailTool", trailTool);
+            return bar;
+        }
 
-            var document = new GameObject("New Game Screen").AddComponent<UIDocument>();
+        /// <summary>One screen of the game: a layout drawn on the panel they all share.</summary>
+        static UIDocument BuildScreen(string name, PanelSettings panel, string layoutPath)
+        {
+            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(layoutPath);
+            if (layout == null) throw new System.InvalidOperationException($"The layout '{layoutPath}' is missing from the project.");
+
+            var document = new GameObject(name).AddComponent<UIDocument>();
             document.panelSettings = panel;
             document.visualTreeAsset = layout;
+            return document;
+        }
 
+        static void BuildNewGameScreen(PanelSettings panel, Mountain mountain, IsoCameraRig rig, params Behaviour[] heldUntilStart)
+        {
+            UIDocument document = BuildScreen("New Game Screen", panel, NewGameLayoutPath);
             var screen = document.gameObject.AddComponent<NewGameScreen>();
             SetReference(screen, "mountain", mountain);
             SetReference(screen, "rig", rig);
