@@ -99,7 +99,7 @@ namespace BikeParkResort.Gameplay
         }
 
         /// <summary>Lays a trail through points on the land. It takes two points to make one: with fewer there is none.</summary>
-        public static Trail Through(IReadOnlyList<Vector3> points, Hill hill)
+        public static Trail Through(IReadOnlyList<Vector3> points, Mountain mountain)
         {
             if (points.Count < 2) return null;
 
@@ -120,7 +120,7 @@ namespace BikeParkResort.Gameplay
             line.Add(Flat(points[^1]));
 
             // A curve can swing wider than its points: keep it on the land.
-            float limit = hill.Shape.HalfSize - Width;
+            float limit = mountain.Shape.HalfSize - Width;
             for (int i = 0; i < line.Count; i++)
             {
                 line[i] = new Vector2(Mathf.Clamp(line[i].x, -limit, limit), Mathf.Clamp(line[i].y, -limit, limit));
@@ -134,10 +134,10 @@ namespace BikeParkResort.Gameplay
             {
                 Vector2 heading = (line[Mathf.Min(i + 1, line.Count - 1)] - line[Mathf.Max(i - 1, 0)]).normalized;
                 Vector2 toRight = new Vector2(heading.y, -heading.x) * (Width * 0.5f);
-                centres[i] = OnGround(hill, line[i]);
-                lefts[i] = OnGround(hill, line[i] - toRight);
-                rights[i] = OnGround(hill, line[i] + toRight);
-                crossesWater |= Mathf.Min(centres[i].y, lefts[i].y, rights[i].y) < hill.Shape.WaterLevel;
+                centres[i] = OnGround(mountain, line[i]);
+                lefts[i] = OnGround(mountain, line[i] - toRight);
+                rights[i] = OnGround(mountain, line[i] + toRight);
+                crossesWater |= Mathf.Min(centres[i].y, lefts[i].y, rights[i].y) < MountainShape.WaterLevel;
             }
 
             var controlPoints = new Vector3[points.Count];
@@ -147,9 +147,9 @@ namespace BikeParkResort.Gameplay
 
         static Vector2 Flat(Vector3 point) => new(point.x, point.z);
 
-        static Vector3 OnGround(Hill hill, Vector2 spot)
+        static Vector3 OnGround(Mountain mountain, Vector2 spot)
         {
-            return hill.TryGetGround(spot.x, spot.y, out Vector3 ground) ? ground : new Vector3(spot.x, hill.HeightAt(spot.x, spot.y), spot.y);
+            return mountain.TryGetGround(spot.x, spot.y, out Vector3 ground) ? ground : new Vector3(spot.x, mountain.HeightAt(spot.x, spot.y), spot.y);
         }
 
         /// <summary>

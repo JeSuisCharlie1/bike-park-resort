@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace BikeParkResort.Editor
 {
     /// <summary>
-    /// Builds the resort scene from code: the hill, its light and mood, the isometric camera
+    /// Builds the resort scene from code: the mountain, its light and mood, the isometric camera
     /// and the trail tool. Rerun it to reset the scene, or after changing the palette.
     /// </summary>
     public static class ResortSceneBuilder
@@ -21,26 +21,28 @@ namespace BikeParkResort.Editor
         const string AtlasPath = ArtRoot + "/PaletteAtlas.asset";
         const string LandMaterialPath = ArtRoot + "/Land.mat";
         const string WaterMaterialPath = ArtRoot + "/Water.mat";
+        const string WaterShader = "Bike Park Resort/Water";
+        const string TableShadowMaterialPath = ArtRoot + "/TableShadow.mat";
+        const string TableShadowShader = "Bike Park Resort/Table Shadow";
         const string LookPath = "Assets/Settings/ResortLook.asset";
 
-        // The camera sits this far from what it looks at, and the land reaches as far again behind it.
-        const float CameraDistance = 360f;
-        const float ShadowDistance = 680f;
 
         [MenuItem("Bike Park Resort/Build Resort Scene")]
         public static void Build()
         {
             Directory.CreateDirectory(ArtRoot);
-            Material land = CreateLandMaterial();
-            Material water = CreateWaterMaterial();
+            Material land = CreateLandMaterial(out Texture2D atlas);
+            Material water = CreateWaterMaterial(atlas);
             VolumeProfile look = CreateLook();
-            ConfigurePipeline();
+            SceneryKit kit = SceneryKitBaker.Bake();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             BuildLight();
-            Hill hill = BuildHill(land, water);
-            Camera camera = BuildCamera(hill);
-            TrailNetwork trails = BuildTrails(hill, camera, land);
+            Mountain mountain = BuildMountain(land, water, kit);
+            BuildTableShadow(mountain);
+            Camera camera = BuildCamera(mountain, out IsoCameraRig rig);
+            ConfigurePipeline(rig.LongestSight);
+            TrailNetwork trails = BuildTrails(mountain, camera, land);
             BuildRiders(trails, land);
             BuildLook(look);
 
@@ -52,9 +54,9 @@ namespace BikeParkResort.Editor
 
         // ---------- Assets ----------
 
-        static Material CreateLandMaterial()
+        static Material CreateLandMaterial(out Texture2D atlas)
         {
-            Texture2D atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
+            atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(AtlasPath);
             if (atlas == null)
             {
                 atlas = PaletteAtlas.CreateTexture();
@@ -73,13 +75,15 @@ namespace BikeParkResort.Editor
             return material;
         }
 
-        static Material CreateWaterMaterial()
+        /// <summary>Water takes its colours from the atlas like the land, but its own shader makes it swell, glint and run.</summary>
+        static Material CreateWaterMaterial(Texture2D atlas)
         {
             Material material = LoadOrCreateMaterial(WaterMaterialPath);
-            material.SetColor("_BaseColor", Palette.Water);
-            material.SetFloat("_Smoothness", 0.85f);
-            material.SetFloat("_EnvironmentReflections", 0f);
-            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            Shader shader = Shader.Find(WaterShader);
+            if (shader == null) throw new System.InvalidOperationException($"The shader '{WaterShader}' is missing from the project.");
+
+            material.shader = shader;
+            material.SetTexture("_BaseMap", atlas);
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -126,9 +130,9 @@ namespace BikeParkResort.Editor
 
             ColorAdjustments colours = Override<ColorAdjustments>(profile);
             // A third of a stop brighter: a summer morning, and the sky back to its palette tone.
-            colours.postExposure.Override(0.35f);
-            colours.saturation.Override(8f);
-            colours.contrast.Override(5f);
+            colours.postExposure.Override(0.25f);
+            colours.saturation.Override(4f);
+            colours.contrast.Override(8f);
 
             EditorUtility.SetDirty(profile);
             return profile;
@@ -146,13 +150,13 @@ namespace BikeParkResort.Editor
 
         /// <summary>
         /// The template's pipeline is set up for a camera close to its subject. This one looks
-        /// at the whole hill from far away, so shadows have to reach much further, and the
+        /// at the whole mountain from far away, so shadows have to reach much further, and the
         /// hard edges of low-poly shapes need anti-aliasing.
         /// </summary>
-        static void ConfigurePipeline()
+        static void ConfigurePipeline(float shadowDistance)
         {
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
-            pipeline.shadowDistance = ShadowDistance;
+            pipeline.shadowDistance = shadowDistance;
             pipeline.shadowCascadeCount = 1;
             pipeline.mainLightShadowmapResolution = 4096;
             pipeline.msaaSampleCount = 4;
@@ -182,17 +186,56 @@ namespace BikeParkResort.Editor
             RenderSettings.fog = false;
         }
 
-        static Hill BuildHill(Material land, Material water)
+        static Mountain BuildMountain(Material land, Material water, SceneryKit kit)
         {
-            var hill = new GameObject("Hill").AddComponent<Hill>();
-            MeshFilter ground = Part(hill.transform, "Ground", land, castShadows: true);
+            var mountain = new GameObject("Mountain").AddComponent<Mountain>();
+            SetReference(mountain, "kit", kit);
+            MeshFilter ground = Part(mountain.transform, "Ground", land, castShadows: true);
             // The ground is what the pointer picks, and what trails are laid on.
             ground.gameObject.AddComponent<MeshCollider>();
-            SetReference(hill, "ground", ground);
-            SetReference(hill, "scenery", Part(hill.transform, "Scenery", land, castShadows: true));
-            SetReference(hill, "water", Part(hill.transform, "Water", water, castShadows: false));
-            hill.Rebuild();
-            return hill;
+            SetReference(mountain, "ground", ground);
+            // The mountain fills this with its trees and rocks, piece by piece.
+            var scenery = new GameObject("Scenery");
+            scenery.transform.SetParent(mountain.transform, false);
+            SetReference(mountain, "scenery", scenery.transform);
+            SetReference(mountain, "water", Part(mountain.transform, "Water", water, castShadows: false));
+            SetReference(mountain.gameObject.AddComponent<MountainRoller>(), "mountain", mountain);
+            mountain.Rebuild();
+            return mountain;
+        }
+
+        /// <summary>
+        /// A soft shadow under the block of land, a little off to the side the sun does not
+        /// light: the block stands on a table rather than hanging in the sky.
+        /// </summary>
+        static void BuildTableShadow(Mountain mountain)
+        {
+            // How far the shadow's sheet reaches, in sides of the land.
+            const float Sheet = 1.9f;
+            const float Offset = 0.07f;
+
+            Material material = LoadOrCreateMaterial(TableShadowMaterialPath);
+            Shader shader = Shader.Find(TableShadowShader);
+            if (shader == null) throw new System.InvalidOperationException($"The shader '{TableShadowShader}' is missing from the project.");
+
+            material.shader = shader;
+            material.SetColor("_Color", Palette.TableShadow);
+            material.SetFloat("_Block", 1f / Sheet);
+            EditorUtility.SetDirty(material);
+
+            GameObject shadow = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shadow.name = "Table Shadow";
+            Object.DestroyImmediate(shadow.GetComponent<Collider>());
+            shadow.transform.SetParent(mountain.transform, false);
+            var renderer = shadow.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            float side = mountain.Shape.Size;
+            Vector3 away = Vector3.ProjectOnPlane(RenderSettings.sun.transform.forward, Vector3.up).normalized;
+            shadow.transform.SetPositionAndRotation(away * (side * Offset) + Vector3.down * (mountain.Depth + 0.5f), Quaternion.Euler(90f, 0f, 0f));
+            shadow.transform.localScale = new Vector3(side * Sheet, side * Sheet, 1f);
         }
 
         static MeshFilter Part(Transform parent, string name, Material material, bool castShadows)
@@ -205,38 +248,36 @@ namespace BikeParkResort.Editor
             return part.GetComponent<MeshFilter>();
         }
 
-        static Camera BuildCamera(Hill hill)
+        static Camera BuildCamera(Mountain mountain, out IsoCameraRig rig)
         {
-            var rig = new GameObject("Camera Rig").AddComponent<IsoCameraRig>();
+            rig = new GameObject("Camera Rig").AddComponent<IsoCameraRig>();
 
             var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" };
             cameraObject.transform.SetParent(rig.transform, false);
             var camera = cameraObject.GetComponent<Camera>();
             camera.orthographic = true;
             camera.nearClipPlane = 1f;
-            camera.farClipPlane = CameraDistance * 2f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Palette.Sky;
             // A camera made from code has post-processing off: without this the look profile does nothing.
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
             SetReference(rig, "cam", camera);
-            SetReference(rig, "hill", hill);
-            SetNumber(rig, "distance", CameraDistance);
+            SetReference(rig, "mountain", mountain);
             // Frame the resort now, so the Game view shows it without pressing Play.
             rig.SnapToStart();
             return camera;
         }
 
-        static TrailNetwork BuildTrails(Hill hill, Camera camera, Material land)
+        static TrailNetwork BuildTrails(Mountain mountain, Camera camera, Material land)
         {
             var network = new GameObject("Trails").AddComponent<TrailNetwork>();
-            SetReference(network, "hill", hill);
+            SetReference(network, "mountain", mountain);
             SetReference(network, "material", land);
 
             var tool = network.gameObject.AddComponent<TrailTool>();
             SetReference(tool, "cam", camera);
-            SetReference(tool, "hill", hill);
+            SetReference(tool, "mountain", mountain);
             SetReference(tool, "network", network);
             SetReference(tool, "preview", Part(network.transform, "Preview", land, castShadows: false));
             return network;
@@ -260,13 +301,6 @@ namespace BikeParkResort.Editor
         {
             var serialized = new SerializedObject(target);
             serialized.FindProperty(property).objectReferenceValue = value;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        static void SetNumber(Object target, string property, float value)
-        {
-            var serialized = new SerializedObject(target);
-            serialized.FindProperty(property).floatValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
     }

@@ -13,7 +13,7 @@ namespace BikeParkResort.Gameplay
     public sealed class TrailTool : MonoBehaviour
     {
         [SerializeField] Camera cam;
-        [SerializeField] Hill hill;
+        [SerializeField] Mountain mountain;
         [SerializeField] TrailNetwork network;
         [Tooltip("Shows the trail being drawn.")]
         [SerializeField] MeshFilter preview;
@@ -60,11 +60,20 @@ namespace BikeParkResort.Gameplay
         void OnEnable()
         {
             foreach (InputAction action in Actions()) action.Enable();
+            network.Cleared += DropDrawing;
         }
 
         void OnDisable()
         {
             foreach (InputAction action in Actions()) action.Disable();
+            network.Cleared -= DropDrawing;
+        }
+
+        /// <summary>Forgets the trail being drawn, and has the preview drawn again.</summary>
+        void DropDrawing()
+        {
+            points.Clear();
+            shownPoints = -1;
         }
 
         void OnDestroy()
@@ -77,7 +86,7 @@ namespace BikeParkResort.Gameplay
         {
             Vector2 pointer = pointerAction.ReadValue<Vector2>();
             Vector3 under = default;
-            bool onLand = cam.pixelRect.Contains(pointer) && hill.TryPick(cam.ScreenPointToRay(pointer), out under);
+            bool onLand = cam.pixelRect.Contains(pointer) && mountain.TryPick(cam.ScreenPointToRay(pointer), out under);
 
             // The trail a click here would give, if a click here can add a point at all.
             Trail candidate = null;
@@ -87,7 +96,7 @@ namespace BikeParkResort.Gameplay
                 candidatePoints.Clear();
                 candidatePoints.AddRange(points);
                 candidatePoints.Add(under);
-                candidate = Trail.Through(candidatePoints, hill);
+                candidate = Trail.Through(candidatePoints, mountain);
                 canAdd = network.CanBuild(candidate);
             }
 
@@ -131,7 +140,7 @@ namespace BikeParkResort.Gameplay
             // Up to the pointer when a click there would work, greyed out when it would not;
             // through the placed points alone when the pointer is elsewhere.
             if (candidate != null) TrailMesh.AddTrail(mesh, candidate, network.CanBuild(candidate) ? Swatch.Sand : Swatch.Rock);
-            else if (points.Count >= 2) TrailMesh.AddTrail(mesh, Trail.Through(points, hill), Swatch.Sand);
+            else if (points.Count >= 2) TrailMesh.AddTrail(mesh, Trail.Through(points, mountain), Swatch.Sand);
 
             if (previewMesh != null) Destroy(previewMesh);
             previewMesh = mesh.ToMesh("Trail Preview");
