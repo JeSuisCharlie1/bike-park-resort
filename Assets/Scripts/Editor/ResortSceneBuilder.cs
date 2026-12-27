@@ -45,14 +45,16 @@ namespace BikeParkResort.Editor
             PanelSettings panel = CreatePanelSettings();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            BuildLight();
+            Light sun = BuildLight();
             Mountain mountain = BuildMountain(land, water, kit);
-            BuildTableShadow(mountain);
+            Renderer tableShadow = BuildTableShadow(mountain, out float tableShadowReach);
             Camera camera = BuildCamera(mountain, out IsoCameraRig rig);
+            DayCycle day = BuildDayCycle(sun, camera, tableShadow, tableShadowReach);
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
             BuildRiders(trails, land);
-            BuildNewGameScreen(panel, mountain, rig, trails.GetComponent<TrailTool>());
+            // No trail is drawn on a mountain the player may still change, and the day waits for the game to start.
+            BuildNewGameScreen(panel, mountain, rig, trails.GetComponent<TrailTool>(), day);
             BuildLook(look);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -174,25 +176,40 @@ namespace BikeParkResort.Editor
 
         // ---------- Scene ----------
 
-        static void BuildLight()
+        /// <summary>
+        /// The one light of the scene, the sun by day and the moon by night. The day cycle
+        /// gives it its place, its colour and its strength, and tints the sky and the shadows.
+        /// </summary>
+        static Light BuildLight()
         {
             var sun = new GameObject("Sun", typeof(Light)).GetComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = Palette.Sun;
-            sun.intensity = 1.25f;
             sun.shadows = LightShadows.Soft;
-            // From the camera's left and a little behind it: the slope facing the player is lit, and shadows fall across it.
-            sun.transform.rotation = Quaternion.Euler(40f, 110f, 0f);
 
-            // No skybox: the land floats on a flat sky, and its shadow sides take their tint from these three colours.
+            // No skybox: the land floats on a flat sky, and its shadow sides take their tint from three colours.
             RenderSettings.skybox = null;
             RenderSettings.sun = sun;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.AmbientSky;
-            RenderSettings.ambientEquatorColor = Palette.AmbientEquator;
-            RenderSettings.ambientGroundColor = Palette.AmbientGround;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.fog = false;
+            return sun;
+        }
+
+        /// <summary>
+        /// The day over the resort. The scene is saved in the light of the hour the game
+        /// opens on, so the Game view shows it without pressing Play.
+        /// </summary>
+        static DayCycle BuildDayCycle(Light sun, Camera sky, Renderer tableShadow, float tableShadowReach)
+        {
+            var day = new GameObject("Day Cycle").AddComponent<DayCycle>();
+            SetReference(day, "sun", sun);
+            SetReference(day, "sky", sky);
+            SetReference(day, "tableShadow", tableShadow);
+            var serialized = new SerializedObject(day);
+            serialized.FindProperty("tableShadowReach").floatValue = tableShadowReach;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            day.Apply();
+            return day;
         }
 
         static Mountain BuildMountain(Material land, Material water, SceneryKit kit)
@@ -213,10 +230,11 @@ namespace BikeParkResort.Editor
         }
 
         /// <summary>
-        /// A soft shadow under the block of land, a little off to the side the sun does not
-        /// light: the block stands on a table rather than hanging in the sky.
+        /// A soft shadow under the block of land: the block stands on a table rather than
+        /// hanging in the sky. The day cycle pushes it to the side the light does not reach,
+        /// by <paramref name="reach"/> metres under a morning sun.
         /// </summary>
-        static void BuildTableShadow(Mountain mountain)
+        static Renderer BuildTableShadow(Mountain mountain, out float reach)
         {
             // How far the shadow's sheet reaches, in sides of the land.
             const float Sheet = 1.9f;
@@ -241,9 +259,10 @@ namespace BikeParkResort.Editor
             renderer.receiveShadows = false;
 
             float side = mountain.Shape.Size;
-            Vector3 away = Vector3.ProjectOnPlane(RenderSettings.sun.transform.forward, Vector3.up).normalized;
-            shadow.transform.SetPositionAndRotation(away * (side * Offset) + Vector3.down * (mountain.Depth + 0.5f), Quaternion.Euler(90f, 0f, 0f));
+            reach = side * Offset;
+            shadow.transform.SetPositionAndRotation(Vector3.down * (mountain.Depth + 0.5f), Quaternion.Euler(90f, 0f, 0f));
             shadow.transform.localScale = new Vector3(side * Sheet, side * Sheet, 1f);
+            return renderer;
         }
 
         static MeshFilter Part(Transform parent, string name, Material material, bool castShadows)
@@ -266,7 +285,6 @@ namespace BikeParkResort.Editor
             camera.orthographic = true;
             camera.nearClipPlane = 1f;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Palette.Sky;
             // A camera made from code has post-processing off: without this the look profile does nothing.
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
@@ -323,7 +341,7 @@ namespace BikeParkResort.Editor
             return panel;
         }
 
-        static void BuildNewGameScreen(PanelSettings panel, Mountain mountain, IsoCameraRig rig, TrailTool tool)
+        static void BuildNewGameScreen(PanelSettings panel, Mountain mountain, IsoCameraRig rig, params Behaviour[] heldUntilStart)
         {
             var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(NewGameLayoutPath);
             if (layout == null) throw new System.InvalidOperationException($"The layout '{NewGameLayoutPath}' is missing from the project.");
@@ -335,11 +353,10 @@ namespace BikeParkResort.Editor
             var screen = document.gameObject.AddComponent<NewGameScreen>();
             SetReference(screen, "mountain", mountain);
             SetReference(screen, "rig", rig);
-            // No trail is drawn on a mountain the player may still change.
             var serialized = new SerializedObject(screen);
             SerializedProperty held = serialized.FindProperty("heldUntilStart");
-            held.arraySize = 1;
-            held.GetArrayElementAtIndex(0).objectReferenceValue = tool;
+            held.arraySize = heldUntilStart.Length;
+            for (int i = 0; i < heldUntilStart.Length; i++) held.GetArrayElementAtIndex(i).objectReferenceValue = heldUntilStart[i];
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
