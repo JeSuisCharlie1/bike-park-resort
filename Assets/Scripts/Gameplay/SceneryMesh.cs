@@ -28,6 +28,12 @@ namespace BikeParkResort.Gameplay
         const float ScreeReach = 16f;
         const float EdgeMargin = 4f;
         // How much each kind of plant gives in the wind, against a tree.
+        // How much lighter the faces that look up are, on plants and on rock.
+        const float PlantFacing = 0.18f;
+        const float RockFacing = 0.6f;
+        // Rock starts from the dark of its colour, so that its sides stay cool under the pale tops.
+        const float RockShade = 0.35f;
+
         const float TreeSupple = 1f;
         const float DeadwoodSupple = 0.35f;
         const float BushSupple = 1.6f;
@@ -190,7 +196,7 @@ namespace BikeParkResort.Gameplay
                         : SceneryKit.Boulder;
                     if (TryPick(kit, family, dice, out SceneryModel model))
                     {
-                        Stamp(mesh, model, Seat(shape, x, z, height, radius), radius, turn, shade, dice, risingTone: 0.1f, snowy: altitude > SnowLine + 0.2f);
+                        Stamp(mesh, model, Seat(shape, x, z, height, radius), radius, turn, shade * RockShade, dice, risingTone: 0.1f, facing: RockFacing, snowy: altitude > SnowLine + 0.2f);
                     }
                     else
                     {
@@ -238,7 +244,7 @@ namespace BikeParkResort.Gameplay
                     TryPick(kit, SceneryKit.Block, dice, out SceneryModel block);
                     // A block's long side follows the rock band, across the slope.
                     float turn = Mathf.Atan2(normal.x, -normal.z) + skew;
-                    Stamp(mesh, block, Seat(shape, x, z, height, size), size, turn, shade, dice, risingTone: 0.1f, snowy: altitude > SnowLine + 0.2f);
+                    Stamp(mesh, block, Seat(shape, x, z, height, size), size, turn, shade * RockShade, dice, risingTone: 0.1f, facing: RockFacing, snowy: altitude > SnowLine + 0.2f);
                 }
             }
         }
@@ -276,7 +282,7 @@ namespace BikeParkResort.Gameplay
 
                     if (TryPick(kit, falling ? SceneryKit.Block : SceneryKit.Boulder, dice, out SceneryModel rock))
                     {
-                        Stamp(mesh, rock, Seat(shape, x, z, height, radius), radius, turn, shade, dice, risingTone: 0.1f);
+                        Stamp(mesh, rock, Seat(shape, x, z, height, radius), radius, turn, shade * RockShade, dice, risingTone: 0.1f, facing: RockFacing);
                     }
                 }
             }
@@ -314,7 +320,7 @@ namespace BikeParkResort.Gameplay
 
                 if (TryPick(kit, kind < 0.45f ? SceneryKit.Slab : SceneryKit.Boulder, dice, out SceneryModel rock))
                 {
-                    Stamp(mesh, rock, new Vector3(x, Mathf.Max(shape.Height(x, z), MountainShape.WaterLevel - 0.3f), z), radius, turn, shade, dice, risingTone: 0.1f);
+                    Stamp(mesh, rock, new Vector3(x, Mathf.Max(shape.Height(x, z), MountainShape.WaterLevel - 0.3f), z), radius, turn, shade * RockShade, dice, risingTone: 0.1f, facing: RockFacing);
                 }
             }
         }
@@ -394,7 +400,7 @@ namespace BikeParkResort.Gameplay
                         if (ground < MountainShape.WaterLevel + 0.6f) continue;
 
                         float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, ground);
-                        Stamp(mesh, rock, Seat(shape, sx, sz, ground, radius), radius, turn, shade, dice, risingTone: 0.1f, snowy: altitude > SnowLine + 0.2f);
+                        Stamp(mesh, rock, Seat(shape, sx, sz, ground, radius), radius, turn, shade * RockShade, dice, risingTone: 0.1f, facing: RockFacing, snowy: altitude > SnowLine + 0.2f);
                     }
                 }
             }
@@ -576,8 +582,12 @@ namespace BikeParkResort.Gameplay
         /// How much the model gives in the wind: 0 for what stands still, 1 for a tree, more
         /// for grass. The land's shader reads it in each corner's note.
         /// </param>
+        /// <param name="facing">
+        /// How much lighter a face that looks straight up is than one that stands upright.
+        /// Rock takes a lot of it: pale, warm tops over cool, dark sides.
+        /// </param>
         static void Stamp(LowPolyMeshBuilder mesh, SceneryModel model, Vector3 foot, float scale, float turn, float shade, Die dice,
-            float risingTone, bool snowy = false, float supple = 0f)
+            float risingTone, bool snowy = false, float supple = 0f, float facing = PlantFacing)
         {
             float cos = Mathf.Cos(turn) * scale;
             float sin = Mathf.Sin(turn) * scale;
@@ -596,7 +606,7 @@ namespace BikeParkResort.Gameplay
                 float up = ups[face];
 
                 Swatch swatch = faces[face];
-                float tone = shade + risingTone * rises[face] + 0.18f * up + Range(dice, -0.07f, 0.07f);
+                float tone = shade + risingTone * rises[face] + facing * up + Range(dice, -0.07f, 0.07f);
                 if (snowy && swatch == Swatch.Rock && up > 0.72f)
                 {
                     swatch = Swatch.Snow;

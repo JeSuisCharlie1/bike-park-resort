@@ -13,8 +13,8 @@ Texture2D:
   m_IsAlphaChannelOptional: 0
   serializedVersion: 4
   m_Width: 2
-  m_Height: 27
-  m_CompleteImageSize: 216
+  m_Height: 29
+  m_CompleteImageSize: 232
   m_MipsStripped: 0
   m_TextureFormat: 4
   m_MipCount: 1
@@ -39,8 +39,8 @@ Texture2D:
   m_LightmapFormat: 0
   m_ColorSpace: 1
   m_PlatformBlob: 
-  image data: 216
-  _typelessdata: 5f8c3dff8fb854ff436c33ff5a853dff8fa255ffb1bb6cff7e8084ffb9b8b3ffdde8f0fffbfdfeffcbbc92ffe4d8aeff8b5f3effae7b50ff5c4232ff96704fff5c3f2eff7e583cff26583cff3f7f4eff5c9340ff8ab853fff4cf4efffffdf0ffa672c2ffe9a9c9ff1f86aeff7fddd2ffcfeef1ffffffffffd4522afff26b3aff2b2d35ff4a4d57ff2c62b4ff3f86e0ffd9d4c6fff8f5ecffa9825affddbe8effc98a62ffedb98fff6f4a36ff96664aff39465aff55657fffb98524ffe6b446ffbdb8aaffede9ddffb8362fffe2564aff6f4a30ffc29468ff
+  image data: 232
+  _typelessdata: 7cb65effa8d66cff528e58ff74ac5aff9fbc70ffc6d282ff7c82a2ffe9e2d3ffd3e0f4ffffffffffd9c79efff1e4baff8b5f3effae7b50ff5c4232ff96704fff744c44ffb27a4eff2e6a5aff55a06aff60a658ffa2d25efff4cf4efffffdf0ffa672c2ffe9a9c9ff1f86aeff7fddd2ffcfeef1ffffffffffd4522afff26b3aff2b2d35ff4a4d57ff2c62b4ff3f86e0ffd9d4c6fff8f5ecffa9825affddbe8effc98a62ffedb98fff6f4a36ff96664aff39465aff55657fffb98524ffe6b446ffbdb8aaffede9ddffb8362fffe2564aff6f4a30ffc29468ff7fc752ffc2ec62ffb4aeb4fff3ecddff
   m_StreamData:
     serializedVersion: 2
     offset: 0

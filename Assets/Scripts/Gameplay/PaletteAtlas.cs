@@ -42,6 +42,10 @@ namespace BikeParkResort.Gameplay
         JerseyRed,
         /// <summary>The earth of a trail, from its dark damp edges to its pale, packed middle.</summary>
         Dirt,
+        /// <summary>Young, sunlit foliage: the paler of the two greens broadleaved trees wear.</summary>
+        Lime,
+        /// <summary>The pale bark of birches.</summary>
+        Birch,
     }
 
     /// <summary>
@@ -81,6 +85,8 @@ namespace BikeParkResort.Gameplay
             (Palette.ShoeDark, Palette.ShoeLight),
             (Palette.JerseyRedDark, Palette.JerseyRedLight),
             (Palette.DirtDark, Palette.DirtLight),
+            (Palette.LimeDark, Palette.LimeLight),
+            (Palette.BirchDark, Palette.BirchLight),
         };
 
         /// <summary>Where a swatch sits in the atlas. Shade: 0 is its darkest tone, 1 its lightest.</summary>
