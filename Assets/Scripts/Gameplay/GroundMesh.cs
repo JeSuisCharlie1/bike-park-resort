@@ -86,9 +86,9 @@ namespace BikeParkResort.Gameplay
         {
             Vector3 centre = (a + b + c) / 3f;
             float slope = Vector3.Cross(b - a, c - a).normalized.y;
-            // A slow drift across the land plus a little grain, so no two neighbours match.
+            // A slow drift across the land plus a touch of grain: the land reads as soft sweeps of colour, and still no two neighbours match.
             float grain = (float)random.NextDouble();
-            float tone = 0.55f * shape.Tone(centre.x, centre.z) + 0.45f * grain;
+            float tone = 0.78f * shape.Tone(centre.x, centre.z) + 0.22f * grain;
 
             // How far up the mountain the face is, from 0 on the low land to 1 at the highest point.
             float altitude = Mathf.InverseLerp(MountainShape.GroundLevel, shape.PeakHeight, centre.y);
@@ -105,11 +105,11 @@ namespace BikeParkResort.Gameplay
             {
                 // The top of the mountain is bare rock, with snow lying wherever it is not too steep to hold.
                 bool snowy = slope > 0.52f && altitude > SnowAltitude + ragged * 0.5f;
-                uv = snowy ? PaletteAtlas.Uv(Swatch.Snow, 0.4f + 0.6f * grain) : PaletteAtlas.Uv(Swatch.Rock, 0.7f * Mathf.InverseLerp(0.3f, 0.8f, slope) + 0.3f * grain);
+                uv = snowy ? PaletteAtlas.Uv(Swatch.Snow, 0.4f + 0.6f * grain) : PaletteAtlas.Uv(Swatch.Rock, 0.8f * Mathf.InverseLerp(0.3f, 0.8f, slope) + 0.2f * grain);
             }
             else if (slope < RockSlope)
             {
-                uv = PaletteAtlas.Uv(Swatch.Rock, 0.6f * Mathf.InverseLerp(0.55f, RockSlope, slope) + 0.4f * grain);
+                uv = PaletteAtlas.Uv(Swatch.Rock, 0.75f * Mathf.InverseLerp(0.55f, RockSlope, slope) + 0.25f * grain);
             }
             else if (shape.IsStreamBed(centre.x, centre.z))
             {

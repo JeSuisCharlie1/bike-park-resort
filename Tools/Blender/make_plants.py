@@ -6,13 +6,15 @@ Usage (from the repository root):
     Blender -b --python Tools/Blender/make_plants.py
     Blender -b --python Tools/Blender/make_plants.py -- --preview <directory>
     Blender -b --python Tools/Blender/make_plants.py -- --only Grass,Reed
+    Blender -b --python Tools/Blender/make_plants.py -- --out <directory>
 
 Every run rebuilds all models from fixed seeds and overwrites
-Assets/Art/Scenery/Plants/<Name>.fbx. With --only, every model is still built
-and checked, but only the files whose name starts with one of the given
-prefixes are written. With --preview, four PNG renders (plants-preview.png,
-forest-preview.png, dressing-preview.png, meadow-preview.png) are also written
-to <directory>, which must be outside Assets/.
+Assets/Art/Scenery/Plants/<Name>.fbx (or <directory>/<Name>.fbx with --out, to
+look at a change before it reaches the game). With --only, every model is still
+built and checked, but only the files whose name starts with one of the given
+prefixes are written. With --preview, five PNG renders (plants-preview.png,
+forest-preview.png, grove-preview.png, dressing-preview.png, meadow-preview.png)
+are also written to <directory>, which must be outside Assets/.
 
 Conventions the Unity side relies on:
   * one mesh object per file, named like the file, identity transform;
@@ -23,7 +25,7 @@ Conventions the Unity side relies on:
   * a fallen log lies along the X axis, centred on the origin;
   * triangles only, flat shading, outward normals, no UVs, no vertex colours;
   * material slots named after swatches of the game's palette (the Swatch enum
-    in PaletteAtlas.cs: Trunk, Pine, Leaf, Snow, Alpine...); the game picks the
+    in PaletteAtlas.cs: Trunk, Birch, Pine, Leaf, Lime, Snow...); the game picks the
     final tone per face itself.
 
 Written for Blender 5.x (tested with 5.3).
@@ -60,6 +62,8 @@ MATERIAL_COLORS = {
     "Trunk": "#6E4C36",
     "Pine": "#2F6B45",
     "Leaf": "#7BAA4B",
+    "Lime": "#A9CC5D",         # young foliage: the paler green of some crowns, and of birches
+    "Birch": "#D9D0C0",        # pale bark
     "Snow": "#F4F8FB",
     "Alpine": "#A3B062",       # dry grass, reed leaves
     "ForestFloor": "#4E7838",  # moss
@@ -71,11 +75,10 @@ MATERIAL_COLORS = {
 # Inclusive triangle budgets, looked up by the first matching name prefix. They
 # are tight on purpose: a wooded map stamps about ten thousand of these.
 TRIANGLE_BUDGETS = {
-    "Pine_Snowy": (40, 52),
-    "Pine_D": (36, 46),
-    "Pine": (30, 40),
-    "Broadleaf": (30, 44),
-    "Bush": (12, 18),
+    "Pine_Snowy": (44, 52),
+    "Pine": (26, 44),
+    "Broadleaf": (48, 60),
+    "Bush": (18, 24),
     "Deadwood": (14, 22),
     "Grass": (15, 30),
     "Reed": (30, 60),
@@ -138,20 +141,38 @@ def add_fan(builder, apex, ring, material):
         builder.triangle(apex, ring[i], ring[(i + 1) % count], material)
 
 
-def add_trunk(builder, axis, profile, tip_z, sides=4, phase=0.0):
+def add_trunk(builder, axis, profile, tip_z, sides=4, phase=0.0, material="Trunk"):
     """Tapered trunk: rings given as (z, radius), closed by a point at tip_z.
 
     The first ring belongs below ground; the tip is meant to end up hidden in
-    the crown, which is why a point (the cheapest closure) is enough.
+    the crown, which is why a point (the cheapest closure) is enough. The rings
+    stay level whatever the axis does, so a bend costs one ring and no more.
     """
     rings = [add_ring(builder, axis(z), radius, z, sides, phase) for z, radius in profile]
     for lower, upper in zip(rings, rings[1:]):
-        add_band(builder, lower, upper, "Trunk")
+        add_band(builder, lower, upper, material)
     tip = builder.vertex((*axis(tip_z), tip_z))
-    add_fan(builder, tip, rings[-1], "Trunk")
+    add_fan(builder, tip, rings[-1], material)
 
 
-def add_stub(builder, origin, heading, rise, length, radius):
+def bent_axis(knots):
+    """Trunk axis running from the origin through `knots` (x, y, z), bottom to top.
+
+    Straight between two knots, and below ground it carries on the way it
+    leaves it, so the foot is at the origin however much the trunk leans.
+    """
+    points = [(0.0, 0.0, 0.0)] + list(knots)
+
+    def axis(z):
+        for low, high in zip(points, points[1:]):
+            if z <= high[2] or high is points[-1]:
+                t = (z - low[2]) / (high[2] - low[2])
+                return (low[0] + (high[0] - low[0]) * t, low[1] + (high[1] - low[1]) * t)
+
+    return axis
+
+
+def add_stub(builder, origin, heading, rise, length, radius, material="Trunk"):
     """Dead branch stub: a three-sided spike whose open base sits inside the trunk."""
     direction = Vector((math.cos(heading), math.sin(heading), rise)).normalized()
     side = direction.orthogonal().normalized()
@@ -161,16 +182,25 @@ def add_stub(builder, origin, heading, rise, length, radius):
         builder.vertex(start + (side * math.cos(TAU * i / 3) + up * math.sin(TAU * i / 3)) * radius)
         for i in range(3)
     ]
-    add_fan(builder, builder.vertex(start + direction * length), base, "Trunk")
+    add_fan(builder, builder.vertex(start + direction * length), base, material)
+
+
+def add_limb(builder, start, end, radius, material="Trunk"):
+    """Limb forking off a trunk: a stub from `start`, on the trunk's axis, to `end`,
+    which is meant to end up hidden in the lump of leaves it carries."""
+    reach = Vector(end) - Vector(start)
+    add_stub(builder, start, math.atan2(reach.y, reach.x), reach.z / math.hypot(reach.x, reach.y),
+             reach.length, radius, material)
 
 
 def add_spruce_tier(builder, rng, center, rim_z, apex, radius, tips, lopsided=0.0, snow=None):
-    """One skirt of a conifer: a cone whose rim is a jagged star.
+    """One skirt of a conifer: a wide cone with a few big facets and a zigzag hem.
 
-    The rim alternates between "tips" (far out, drooping) and "notches" (pulled
-    in and lifted), each with its own random offsets, which gives the uneven,
-    hanging lower edge of a spruce branch layer. `lopsided` stretches the tier
-    towards one random side. Costs 2 triangles per tip, 4 with a snow fringe.
+    The rim alternates between "tips" (far out, drooping) and "notches" (lifted,
+    and pulled in just enough to crease the cone), each with its own random
+    offsets: from far away the tier reads as one angular shape whose lower edge
+    hangs unevenly, not as a star. `lopsided` stretches the tier towards one
+    random side. Costs 2 triangles per tip, 4 with a snow fringe.
 
     snow  None: all green.
           "fringe": white cap from the apex down to an uneven snow line on the
@@ -182,7 +212,7 @@ def add_spruce_tier(builder, rng, center, rim_z, apex, radius, tips, lopsided=0.
     heavy_side = rng.uniform(0.0, TAU)
     # Notch lift follows the tier height, with a floor so flat tiers stay jagged.
     tier_height = max(apex[2] - rim_z, 1.6 * radius)
-    lift_range = tier_height * 0.06, tier_height * 0.14
+    lift_range = tier_height * 0.05, tier_height * 0.12
 
     def reach(angle):
         return radius * (1.0 + lopsided * math.cos(angle - heavy_side))
@@ -191,10 +221,10 @@ def add_spruce_tier(builder, rng, center, rim_z, apex, radius, tips, lopsided=0.
     tip_points, rim = [], []
     for i in range(tips):
         tip_angle = phase + (i + rng.uniform(-0.2, 0.2)) * TAU / tips
-        tip = polar(center, tip_angle, reach(tip_angle) * rng.uniform(0.88, 1.14),
-                    rim_z - radius * rng.uniform(0.0, 0.24))
+        tip = polar(center, tip_angle, reach(tip_angle) * rng.uniform(0.92, 1.14),
+                    rim_z - radius * rng.uniform(0.08, 0.32))
         notch_angle = phase + (i + 0.5 + rng.uniform(-0.1, 0.1)) * TAU / tips
-        notch = polar(center, notch_angle, reach(notch_angle) * rng.uniform(0.68, 0.84),
+        notch = polar(center, notch_angle, reach(notch_angle) * rng.uniform(0.76, 0.9),
                       rim_z + rng.uniform(*lift_range))
         tip_points.append(tip)
         rim += [builder.vertex(tip), builder.vertex(notch)]
@@ -217,10 +247,13 @@ def add_spruce_tier(builder, rng, center, rim_z, apex, radius, tips, lopsided=0.
         builder.triangle(snow_line[j], notch, next_tip, "Pine")
 
 
-def add_lump(builder, rng, center, radii, sides, material, jitter=0.14):
+def add_lump(builder, rng, center, radii, sides, material, jitter=0.14, flat=False):
     """Closed faceted blob (an icosahedron when sides == 5) for leafy crowns.
 
     The topmost vertex is not jittered so crown heights stay exact.
+    flat  closes the underside with a cap across the lower ring instead of a
+          point: 2 triangles less, and nothing the game's camera could tell on
+          a lump wider than tall, whose underside it never sees from above.
     """
     cx, cy, cz = center
     rx, ry, rz = radii
@@ -235,17 +268,21 @@ def add_lump(builder, rng, center, radii, sides, material, jitter=0.14):
     top = builder.vertex((cx + rx * rng.uniform(-0.15, 0.15), cy + ry * rng.uniform(-0.15, 0.15), cz + rz))
     upper = [point(phase + TAU * i / sides, 0.9, 0.42) for i in range(sides)]
     lower = [point(phase + TAU * (i + 0.5) / sides, 0.86, -0.46) for i in range(sides)]
-    bottom = builder.vertex((cx, cy, cz - rz * 0.92))
     add_fan(builder, top, upper, material)
     for i in range(sides):
         j = (i + 1) % sides
         builder.triangle(upper[i], lower[i], upper[j], material)
         builder.triangle(upper[j], lower[i], lower[j], material)
-        builder.triangle(bottom, lower[j], lower[i], material)
+    if flat:
+        for i in range(1, sides - 1):
+            builder.triangle(lower[0], lower[i + 1], lower[i], material)
+    else:
+        add_fan(builder, builder.vertex((cx, cy, cz - rz * 0.92)), lower[::-1], material)
 
 
 def add_mound(builder, rng, center, radius, height, sides, material, belly=True):
-    """Bush body: a faceted dome whose open foot is buried ROOT_DEPTH deep.
+    """Bush body: a chunky faceted dome, its belly about half-way up, whose open
+    foot is buried ROOT_DEPTH deep.
 
     Without a belly ring it is a plain spike, good enough for a side shoot.
     """
@@ -257,7 +294,7 @@ def add_mound(builder, rng, center, radius, height, sides, material, belly=True)
         return
     belly = [
         builder.vertex(polar(center, phase + (i + rng.uniform(-0.15, 0.15)) * TAU / sides,
-                             radius * rng.uniform(0.85, 1.15), height * rng.uniform(0.28, 0.5)))
+                             radius * rng.uniform(0.85, 1.15), height * rng.uniform(0.38, 0.6)))
         for i in range(sides)
     ]
     foot = [
@@ -319,9 +356,9 @@ def add_root(builder, heading, trunk_radius, top_z, reach, depth):
 
 
 def build_conifer(seed, height, crown_base, crown_radius, trunk_radius, tips,
-                  overlap=0.5, taper=0.85, shrink=0.86, lean=0.03, irregularity=0.14,
-                  lopsided=0.08, snowy=False, bare_trunk=False, trunk_sides=4):
-    """Spruce-like conifer: a trunk and a stack of jagged skirts.
+                  overlap=0.5, taper=0.85, shrink=0.86, lean=0.03, irregularity=0.1,
+                  lopsided=0.08, top_width=0.42, snowy=False, bare_trunk=False, trunk_sides=4, stubs=()):
+    """Spruce-like conifer: a trunk and a stack of wide, stepped skirts.
 
     tips          star points per tier, bottom to top (so len(tips) tiers).
     overlap       how far a tier's apex reaches into the tier above, as a share
@@ -331,7 +368,9 @@ def build_conifer(seed, height, crown_base, crown_radius, trunk_radius, tips,
     lean          horizontal drift of the trunk per metre of height.
     irregularity  random spread of tier radius and of tier centre offset.
     lopsided      how far a tier is stretched to one random side (fades upward).
+    top_width     widest the top tier may be, as a share of its height.
     bare_trunk    the trunk shows below/between tiers and needs a real taper.
+    stubs         dead branch stubs on a bare trunk, as (height, heading, length).
     """
     rng = random.Random(seed)
     builder = MeshBuilder()
@@ -351,6 +390,8 @@ def build_conifer(seed, height, crown_base, crown_radius, trunk_radius, tips,
         add_trunk(builder, axis, profile, tip_z=rim_heights[-1] + lengths[-1] * 0.5, sides=trunk_sides)
     else:
         add_trunk(builder, axis, [(-ROOT_DEPTH, trunk_radius * 1.1)], tip_z=height * 0.6, sides=trunk_sides)
+    for z, heading, length in stubs:
+        add_stub(builder, (*axis(z), z), heading, 0.5, length, trunk_radius * 0.38)
 
     for k in range(count):
         rim_z = rim_heights[k]
@@ -363,7 +404,7 @@ def build_conifer(seed, height, crown_base, crown_radius, trunk_radius, tips,
         profile_share = (height - rim_z) / (height - crown_base)
         radius = crown_radius * profile_share ** taper * rng.uniform(1.0 - irregularity, 1.0 + irregularity)
         if k == count - 1:
-            radius = min(radius, 0.28 * (height - rim_z))  # sharp tip, whatever the crown profile
+            radius = min(radius, top_width * (height - rim_z))  # pointed tip, whatever the crown profile
         offset_heading = rng.uniform(0.0, TAU)
         offset = radius * irregularity * rng.uniform(0.0, 1.0)
         ax, ay = axis(rim_z)
@@ -374,13 +415,28 @@ def build_conifer(seed, height, crown_base, crown_radius, trunk_radius, tips,
     return builder
 
 
-def build_broadleaf(seed, trunk_radius, trunk_top, lumps):
-    """Round-crowned tree; lumps are (center, radii, sides), the first one on top."""
+def build_broadleaf(seed, trunk_radius, trunk, lumps, limbs=(), bark="Trunk", trunk_sides=4):
+    """Broadleaved tree: a thin, bent trunk under a crown of a few big lumps.
+
+    trunk  knots (x, y, z) of the trunk's axis above the foot: one ring per
+           knot, the last knot being the tip hidden in the crown.
+    lumps  (center, radii, sides, material), the first one on top. Big, few and
+           of different sizes: the crown must never read as one neat ball.
+           Those wider than tall get a flat underside (see add_lump).
+    limbs  (z, lump): a limb leaving the trunk at height z for that lump's heart.
+    """
     rng = random.Random(seed)
     builder = MeshBuilder()
-    add_trunk(builder, lambda z: (0.0, 0.0), [(-ROOT_DEPTH, trunk_radius * 1.15)], tip_z=trunk_top)
-    for center, radii, sides in lumps:
-        add_lump(builder, rng, center, radii, sides, "Leaf")
+    axis = bent_axis(trunk)
+    tip_z = trunk[-1][2]
+    profile = [(-ROOT_DEPTH, trunk_radius * 1.15)]
+    profile += [(z, trunk_radius * (1.0 - 0.45 * z / tip_z)) for _, _, z in trunk[:-1]]
+    add_trunk(builder, axis, profile, tip_z=tip_z, sides=trunk_sides, material=bark)
+    for z, lump in limbs:
+        add_limb(builder, (*axis(z), z), lumps[lump][0], trunk_radius * (1.0 - 0.45 * z / tip_z) * 0.8, bark)
+    for center, radii, sides, material in lumps:
+        add_lump(builder, rng, center, radii, sides, material, jitter=0.2,
+                 flat=radii[2] <= min(radii[0], radii[1]))
     return builder
 
 
@@ -605,41 +661,71 @@ def build_log(seed, length, radius, sides, stubs, taper=0.75, bends=1, snapped=F
 def build_all():
     """Returns {name: MeshBuilder} in kit order."""
     return {
-        # Tall and slim: the only conifer that affords a fourth tier.
-        "Pine_A": build_conifer(seed=11, height=14.0, crown_base=1.4, crown_radius=1.9,
-                                trunk_radius=0.28, tips=(5, 4, 4, 4)),
+        # Tall: the only conifer that affords a fourth tier.
+        "Pine_A": build_conifer(seed=11, height=14.0, crown_base=3.4, crown_radius=3.1,
+                                trunk_radius=0.38, tips=(5, 4, 4, 3), overlap=0.3, taper=0.8),
         # Medium and fuller.
-        "Pine_B": build_conifer(seed=23, height=11.0, crown_base=1.0, crown_radius=2.3,
-                                trunk_radius=0.27, tips=(6, 5, 5), taper=0.75),
-        # Young and short: two big skirts, the lower one close to the ground.
-        "Pine_C": build_conifer(seed=37, height=7.0, crown_base=0.6, crown_radius=1.5,
-                                trunk_radius=0.17, tips=(7, 6), shrink=0.9),
-        # Old: bare lower trunk, sparse lopsided crown of short, flat tiers.
-        "Pine_D": build_conifer(seed=61, height=15.0, crown_base=6.2, crown_radius=2.3,
-                                trunk_radius=0.34, tips=(5, 5, 4, 4), overlap=0.0, taper=0.75,
-                                shrink=0.9, lean=0.045, irregularity=0.22, lopsided=0.22,
-                                bare_trunk=True, trunk_sides=3),
+        "Pine_B": build_conifer(seed=23, height=11.0, crown_base=3.3, crown_radius=3.0,
+                                trunk_radius=0.34, tips=(5, 4, 4), overlap=0.3, taper=0.75),
+        # Young and short.
+        "Pine_C": build_conifer(seed=37, height=7.0, crown_base=2.4, crown_radius=2.0,
+                                trunk_radius=0.24, tips=(4, 4, 3), overlap=0.3, taper=0.75, shrink=0.9),
+        # Old: bare lower trunk, lopsided crown of flat tiers.
+        "Pine_D": build_conifer(seed=61, height=15.0, crown_base=5.6, crown_radius=3.0,
+                                trunk_radius=0.38, tips=(5, 4, 4), overlap=0.2, taper=0.75,
+                                shrink=0.9, lean=0.045, irregularity=0.2, lopsided=0.22,
+                                bare_trunk=True, stubs=((4.2, 0.8, 1.1),)),
+        # Tall trunks: a long bare pole and a small crown at the very top.
+        "Pine_E": build_conifer(seed=73, height=15.5, crown_base=10.6, crown_radius=2.6,
+                                trunk_radius=0.36, tips=(5, 4), overlap=0.3, taper=0.7,
+                                lean=0.03, lopsided=0.2, top_width=0.5, bare_trunk=True,
+                                stubs=((6.5, 2.2, 1.0), (8.6, 5.0, 0.8))),
         # Stocky high-ground conifers carrying snow.
-        "Pine_Snowy_A": build_conifer(seed=53, height=9.0, crown_base=0.8, crown_radius=2.1,
-                                      trunk_radius=0.25, tips=(5, 4, 4), taper=0.8, snowy=True),
-        "Pine_Snowy_B": build_conifer(seed=67, height=12.0, crown_base=1.0, crown_radius=2.5,
-                                      trunk_radius=0.3, tips=(5, 5, 4), taper=0.8, snowy=True),
-        "Broadleaf_A": build_broadleaf(seed=71, trunk_radius=0.22, trunk_top=4.4, lumps=[
-            ((0.25, 0.0, 4.7), (2.2, 2.1, 2.3), 5),
-            ((-1.3, 0.7, 3.7), (1.5, 1.4, 1.3), 3),
-        ]),
-        "Broadleaf_B": build_broadleaf(seed=83, trunk_radius=0.3, trunk_top=5.6, lumps=[
-            ((-0.5, 0.2, 6.3), (2.5, 2.4, 2.7), 5),
-            ((1.7, -0.7, 5.0), (2.0, 1.9, 1.8), 4),
-        ]),
+        "Pine_Snowy_A": build_conifer(seed=53, height=9.0, crown_base=2.8, crown_radius=2.6,
+                                      trunk_radius=0.3, tips=(5, 4, 3), overlap=0.3, taper=0.75, snowy=True),
+        "Pine_Snowy_B": build_conifer(seed=67, height=12.0, crown_base=3.3, crown_radius=3.0,
+                                      trunk_radius=0.34, tips=(5, 4, 4), overlap=0.3, taper=0.75, snowy=True),
+        # Spreading: the trunk forks under a crown much wider than tall.
+        "Broadleaf_A": build_broadleaf(seed=71, trunk_radius=0.26, trunk_sides=3,
+                                       trunk=[(0.3, 0.1, 1.8), (-1.2, -0.2, 4.4)], lumps=[
+            ((0.4, 0.5, 5.1), (2.8, 2.3, 1.9), 5, "Leaf"),
+            ((-2.1, -0.6, 4.2), (2.1, 2.0, 1.6), 4, "Leaf"),
+            ((2.1, -1.3, 4.0), (1.9, 1.7, 1.4), 4, "Leaf"),
+        ], limbs=[(2.0, 2)]),
+        # Tall and leaning, in the paler green.
+        "Broadleaf_B": build_broadleaf(seed=83, trunk_radius=0.3, trunk_sides=3,
+                                       trunk=[(0.5, 0.2, 2.8), (0.3, 0.6, 6.6)], lumps=[
+            ((0.2, 0.6, 6.9), (2.4, 2.8, 2.1), 5, "Lime"),
+            ((-1.7, -0.6, 5.5), (2.1, 1.9, 1.6), 4, "Lime"),
+            ((2.2, -0.6, 5.2), (1.9, 1.8, 1.5), 4, "Leaf"),
+        ], limbs=[(3.4, 2)]),
+        # Birches: a tall, thin, pale trunk and small light crowns high up.
+        "Broadleaf_C": build_broadleaf(seed=89, trunk_radius=0.2, bark="Birch",
+                                       trunk=[(0.3, 0.1, 3.0), (0.2, 0.3, 6.2), (0.7, 0.4, 8.2)], lumps=[
+            ((0.7, 0.4, 7.7), (1.2, 1.15, 1.8), 5, "Lime"),
+            ((-0.8, -0.3, 6.3), (1.0, 0.95, 1.5), 4, "Lime"),
+        ], limbs=[(4.6, 1)]),
+        "Broadleaf_D": build_broadleaf(seed=103, trunk_radius=0.17, trunk_sides=3, bark="Birch",
+                                       trunk=[(0.6, -0.2, 3.4), (1.4, -0.4, 6.6)], lumps=[
+            ((1.4, -0.4, 6.3), (1.1, 1.05, 1.7), 4, "Lime"),
+            ((0.0, 0.6, 5.3), (0.9, 0.85, 1.35), 4, "Lime"),
+            ((1.9, -1.3, 4.7), (0.7, 0.65, 1.05), 3, "Lime"),
+        ], limbs=[(3.6, 1), (3.3, 2)]),
+        # Young and compact on a bent trunk, with a tuft of new leaves.
+        "Broadleaf_E": build_broadleaf(seed=107, trunk_radius=0.22, trunk_sides=3,
+                                       trunk=[(-0.35, 0.1, 1.5), (0.1, -0.1, 3.9)], lumps=[
+            ((0.3, -0.2, 4.4), (2.3, 2.0, 1.6), 5, "Leaf"),
+            ((-1.5, 0.9, 3.5), (1.6, 1.5, 1.2), 4, "Lime"),
+            ((1.5, 1.1, 3.4), (1.5, 1.3, 1.1), 4, "Leaf"),
+        ], limbs=[(1.9, 1)]),
         "Bush_A": build_bush(seed=97, material="Leaf", mounds=[
-            ((0.0, 0.0), 0.68, 1.05, 4, True),
-            ((0.5, -0.35), 0.4, 0.7, 3, False),
+            ((0.0, 0.0), 0.85, 1.05, 5, True),
+            ((0.75, -0.45), 0.55, 0.72, 3, True),
         ]),
         # Dwarf mountain pine: wider, flatter, conifer green.
         "Bush_B": build_bush(seed=101, material="Pine", mounds=[
-            ((0.1, 0.0), 1.05, 1.3, 5, True),
-            ((-0.85, 0.5), 0.6, 0.85, 3, False),
+            ((0.1, 0.0), 1.15, 1.3, 5, True),
+            ((-0.95, 0.55), 0.65, 0.85, 3, True),
         ]),
         "Deadwood_A": build_deadwood(seed=113, height=5.0),
 
@@ -839,8 +925,8 @@ def render_previews(directory, objects):
 
     # Contact sheet: conifers on the back row, everything else in front.
     rows = [
-        ["Pine_A", "Pine_B", "Pine_C", "Pine_D", "Pine_Snowy_A", "Pine_Snowy_B"],
-        ["Broadleaf_A", "Broadleaf_B", "Bush_A", "Bush_B", "Deadwood_A"],
+        ["Pine_A", "Pine_B", "Pine_C", "Pine_D", "Pine_E", "Pine_Snowy_A", "Pine_Snowy_B"],
+        ["Broadleaf_A", "Broadleaf_B", "Broadleaf_C", "Broadleaf_D", "Broadleaf_E", "Bush_A", "Bush_B", "Deadwood_A"],
     ]
     copies = []
     for row_index, row in enumerate(rows):
@@ -853,25 +939,50 @@ def render_previews(directory, objects):
     for copy in copies:
         bpy.data.objects.remove(copy)
 
-    # Forest patch: pines packed on a jittered grid, a few leafy plants on the rim.
+    # Forest patch the way the game plants it: one tree somewhere in each cell of
+    # its grid, picked evenly within the family, one broadleaved tree for four
+    # pines; then every leafy model on the rim, where nothing hides it.
     rng = random.Random(7)
-    pines = ["Pine_A"] * 4 + ["Pine_B"] * 4 + ["Pine_C"] * 2 + ["Pine_D"]
+    cell = 6.5
+    pines = ["Pine_A", "Pine_B", "Pine_C", "Pine_D", "Pine_E"]
+    broadleaves = ["Broadleaf_A", "Broadleaf_B", "Broadleaf_C", "Broadleaf_D", "Broadleaf_E"]
     copies = []
-    for column in range(9):
+    for column in range(8):
         for row in range(7):
-            if rng.random() < 0.06:
+            if rng.random() < 0.1:
                 continue
-            location = (column * 3.3 + rng.uniform(-1.2, 1.2), row * 3.3 + rng.uniform(-1.2, 1.2), 0.0)
-            copies.append(place_copy(objects[rng.choice(pines)], location, rng.uniform(0.0, TAU),
-                                     rng.uniform(0.8, 1.2)))
-    for name, location in [("Broadleaf_A", (-5.0, 3.0, 0.0)), ("Broadleaf_B", (4.0, -6.5, 0.0)),
-                           ("Bush_A", (-3.5, -2.0, 0.0)), ("Bush_B", (9.5, -4.0, 0.0)),
-                           ("Bush_A", (15.0, -4.5, 0.0)), ("Deadwood_A", (-4.0, 11.0, 0.0)),
-                           ("Pine_Snowy_A", (-6.5, 19.0, 0.0)), ("Pine_Snowy_B", (22.0, -6.0, 0.0))]:
+            location = ((column + rng.random()) * cell, (row + rng.random()) * cell, 0.0)
+            copies.append(place_copy(objects[rng.choice(pines if rng.random() < 0.8 else broadleaves)], location,
+                                     rng.uniform(0.0, TAU), rng.uniform(0.82, 1.18)))
+    for name, location in [("Broadleaf_A", (-6.0, 6.0, 0.0)), ("Broadleaf_B", (6.0, -8.0, 0.0)),
+                           ("Broadleaf_C", (16.0, -6.0, 0.0)), ("Broadleaf_D", (-7.0, 17.0, 0.0)),
+                           ("Broadleaf_E", (27.0, -7.0, 0.0)), ("Bush_A", (-3.5, -2.0, 0.0)),
+                           ("Bush_B", (12.0, -11.0, 0.0)), ("Bush_A", (21.0, -5.5, 0.0)),
+                           ("Deadwood_A", (-5.0, 27.0, 0.0)), ("Pine_Snowy_A", (-8.0, 38.0, 0.0)),
+                           ("Pine_Snowy_B", (40.0, -8.0, 0.0))]:
         copies.append(place_copy(objects[name], location, rng.uniform(0.0, TAU)))
     bpy.context.view_layer.update()
     render_preview(os.path.join(directory, "forest-preview.png"), copies,
                    ground_rgba=hex_to_linear_rgba("#6F9A52"), yaw=math.radians(45.0), resolution=(1800, 1350))
+    for copy in copies:
+        bpy.data.objects.remove(copy)
+
+    # Broadleaved grove: the leafy trees and the birches on their own, with bushes
+    # along the edge, to judge the crowns and the two greens of a wood.
+    rng = random.Random(13)
+    copies = []
+    for column in range(5):
+        for row in range(4):
+            location = ((column + rng.random()) * cell, (row + rng.random()) * cell, 0.0)
+            copies.append(place_copy(objects[rng.choice(broadleaves)], location, rng.uniform(0.0, TAU),
+                                     rng.uniform(0.82, 1.18)))
+    for name, location in [("Bush_A", (-2.0, 3.0, 0.0)), ("Bush_B", (5.0, -3.0, 0.0)),
+                           ("Bush_A", (14.0, -2.5, 0.0)), ("Bush_A", (-3.0, 15.0, 0.0)),
+                           ("Pine_B", (36.0, 4.0, 0.0)), ("Pine_E", (-5.0, 29.0, 0.0))]:
+        copies.append(place_copy(objects[name], location, rng.uniform(0.0, TAU)))
+    bpy.context.view_layer.update()
+    render_preview(os.path.join(directory, "grove-preview.png"), copies,
+                   ground_rgba=hex_to_linear_rgba("#7FA94E"), yaw=math.radians(45.0), resolution=(1800, 1350))
     for copy in copies:
         bpy.data.objects.remove(copy)
 
@@ -944,6 +1055,7 @@ def main():
     arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     preview_directory = arguments[arguments.index("--preview") + 1] if "--preview" in arguments else None
     only = tuple(arguments[arguments.index("--only") + 1].split(",")) if "--only" in arguments else None
+    output_directory = arguments[arguments.index("--out") + 1] if "--out" in arguments else OUTPUT_DIR
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materials = {name: make_material(name, hex_to_linear_rgba(color)) for name, color in MATERIAL_COLORS.items()}
@@ -951,10 +1063,10 @@ def main():
 
     check_swatches()
     report = [describe(obj) for obj in objects.values()]  # raises before anything is written
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    os.makedirs(output_directory, exist_ok=True)
     written = [name for name in objects if only is None or name.startswith(only)]
     for name in written:
-        export_fbx(objects[name], os.path.join(OUTPUT_DIR, name + ".fbx"))
+        export_fbx(objects[name], os.path.join(output_directory, name + ".fbx"))
     print("\n".join(["", "Plant kit:"] + report))
     if only is not None:
         print(f"Written: {', '.join(written) or 'nothing'}")

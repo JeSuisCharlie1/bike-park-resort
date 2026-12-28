@@ -56,12 +56,13 @@ namespace BikeParkResort.Gameplay
         const float Running = 1f;
         const float Falling = 2f;
 
-        public static Mesh Build(MountainShape shape, GroundProbe ground, int seed)
+        /// <summary>Builds the water, and tells where the stream came to lie. No stream, no band.</summary>
+        public static Mesh Build(MountainShape shape, GroundProbe ground, int seed, out StreamBand stream)
         {
             var mesh = new LowPolyMeshBuilder();
             var random = new System.Random(unchecked(seed * 486187739 + 5));
             if (shape.HasLake) AddLake(mesh, shape, ground, random);
-            if (shape.Stream.Count > 1) AddStream(mesh, shape.Stream, ground);
+            stream = shape.Stream.Count > 1 ? AddStream(mesh, shape.Stream, ground) : null;
             return mesh.ToMesh("Water");
         }
 
@@ -166,7 +167,7 @@ namespace BikeParkResort.Gameplay
             }
         }
 
-        static void AddStream(LowPolyMeshBuilder mesh, IReadOnlyList<Vector3> course, GroundProbe ground)
+        static StreamBand AddStream(LowPolyMeshBuilder mesh, IReadOnlyList<Vector3> course, GroundProbe ground)
         {
             List<Vector3> centres = Resample(course);
 
@@ -182,7 +183,7 @@ namespace BikeParkResort.Gameplay
             }
 
             int count = beds.Count;
-            if (count < 2) return;
+            if (count < 2) return null;
 
             var falling = new bool[count];
             for (int station = 0; station < count; station++)
@@ -210,6 +211,7 @@ namespace BikeParkResort.Gameplay
 
             // The corners of every lane at every station. Water lies level from bank to bank, on the highest ground under it.
             var corners = new Vector3[count, Lanes.Length];
+            var middles = new Vector3[count];
             float above = float.MaxValue;
             for (int station = 0; station < count; station++)
             {
@@ -226,6 +228,7 @@ namespace BikeParkResort.Gameplay
                 surface = Mathf.Min(surface + Lift, above);
                 above = surface;
                 for (int lane = 0; lane < Lanes.Length; lane++) corners[station, lane].y = surface;
+                middles[station] = new Vector3(centres[station].x, surface, centres[station].z);
             }
 
             int sinceFall = int.MaxValue;
@@ -275,6 +278,8 @@ namespace BikeParkResort.Gameplay
                     if (lane == Lanes.Length - 2) mesh.Quad(c, d, d + down, c + down, uv, note);
                 }
             }
+
+            return new StreamBand(middles, sides, lefts, rights);
         }
 
         /// <summary>

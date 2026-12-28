@@ -29,6 +29,23 @@ namespace BikeParkResort.Gameplay
         Tyre,
         Jersey,
         Helmet,
+        /// <summary>Sawn timber: the decks and rails of what the resort builds.</summary>
+        Plank,
+        Skin,
+        /// <summary>A deeper skin tone, worn by some riders in place of Skin.</summary>
+        SkinDeep,
+        Shorts,
+        /// <summary>The rider's backpack.</summary>
+        Pack,
+        Shoe,
+        /// <summary>A second jersey colour, worn by some riders in place of Jersey.</summary>
+        JerseyRed,
+        /// <summary>The earth of a trail, from its dark damp edges to its pale, packed middle.</summary>
+        Dirt,
+        /// <summary>Young, sunlit foliage: the paler of the two greens broadleaved trees wear.</summary>
+        Lime,
+        /// <summary>The pale bark of birches.</summary>
+        Birch,
     }
 
     /// <summary>
@@ -60,6 +77,16 @@ namespace BikeParkResort.Gameplay
             (Palette.TyreDark, Palette.TyreLight),
             (Palette.JerseyDark, Palette.JerseyLight),
             (Palette.HelmetDark, Palette.HelmetLight),
+            (Palette.PlankDark, Palette.PlankLight),
+            (Palette.SkinDark, Palette.SkinLight),
+            (Palette.SkinDeepDark, Palette.SkinDeepLight),
+            (Palette.ShortsDark, Palette.ShortsLight),
+            (Palette.PackDark, Palette.PackLight),
+            (Palette.ShoeDark, Palette.ShoeLight),
+            (Palette.JerseyRedDark, Palette.JerseyRedLight),
+            (Palette.DirtDark, Palette.DirtLight),
+            (Palette.LimeDark, Palette.LimeLight),
+            (Palette.BirchDark, Palette.BirchLight),
         };
 
         /// <summary>Where a swatch sits in the atlas. Shade: 0 is its darkest tone, 1 its lightest.</summary>

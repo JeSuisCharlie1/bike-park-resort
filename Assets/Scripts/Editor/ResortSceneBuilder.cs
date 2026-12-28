@@ -43,11 +43,13 @@ namespace BikeParkResort.Editor
             Material land = CreateLandMaterial(out Texture2D atlas);
             Material water = CreateWaterMaterial(atlas);
             VolumeProfile look = CreateLook();
-            SceneryKit kit = SceneryKitBaker.Bake();
             GameTextsBaker.Bake();
             PanelSettings panel = CreatePanelSettings();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // The kits are baked once the scene is there: a freshly baked asset nothing refers to yet does not outlive the making of a new scene.
+            SceneryKit kit = SceneryKitBaker.Bake();
+            RiderKit riderKit = RiderKitBaker.Bake();
             Light sun = BuildLight();
             Mountain mountain = BuildMountain(land, water, kit);
             Renderer tableShadow = BuildTableShadow(mountain, out float tableShadowReach);
@@ -56,7 +58,7 @@ namespace BikeParkResort.Editor
             BuildWind(sun, CreateCloudShadows());
             ConfigurePipeline(rig.LongestSight);
             TrailNetwork trails = BuildTrails(mountain, camera, land);
-            BuildRiders(trails, land);
+            BuildRiders(trails, riderKit, land);
             // Nothing is built on a mountain the player may still change, and the day waits for the game to start.
             BuildBar bar = BuildBuildBar(panel, trails.GetComponent<TrailTool>());
             BuildNewGameScreen(panel, mountain, rig, bar, day);
@@ -337,10 +339,11 @@ namespace BikeParkResort.Editor
             return network;
         }
 
-        static void BuildRiders(TrailNetwork trails, Material land)
+        static void BuildRiders(TrailNetwork trails, RiderKit kit, Material land)
         {
             var riders = new GameObject("Riders").AddComponent<Riders>();
             SetReference(riders, "network", trails);
+            SetReference(riders, "kit", kit);
             SetReference(riders, "material", land);
         }
 
@@ -411,6 +414,9 @@ namespace BikeParkResort.Editor
 
         static void SetReference(Object target, string property, Object value)
         {
+            // An object unloaded since it was made would be saved as nothing at all, without a word.
+            if (value == null && !ReferenceEquals(value, null)) throw new System.InvalidOperationException($"What was meant for '{property}' of {target.name} is gone: it was unloaded before the scene could refer to it.");
+
             var serialized = new SerializedObject(target);
             serialized.FindProperty(property).objectReferenceValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
