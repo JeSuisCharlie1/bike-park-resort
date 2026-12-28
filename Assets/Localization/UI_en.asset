@@ -75,7 +75,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 53318939303936
-    m_Localized: "Click: add a point  \xB7  Enter or double click: build  \xB7  Backspace: take a point back  \xB7  Esc: cancel"
+    m_Localized: "Click: build on to a new point  \xB7  Enter, Esc or double click: finish the trail  \xB7  Backspace: take the last point back"
     m_Metadata:
       m_Items: []
   references:

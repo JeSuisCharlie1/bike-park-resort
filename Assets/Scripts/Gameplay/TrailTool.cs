@@ -5,11 +5,13 @@ using UnityEngine.InputSystem;
 namespace BikeParkResort.Gameplay
 {
     /// <summary>
-    /// Draws trails with the mouse. Each click on the land adds a point, and the trail curves
-    /// through the points in the order they were placed; a preview follows the pointer.
-    /// The player picks the tool up from the build bar; put away, it leaves nothing on the land.
-    /// Click: add a point. Enter or a double click: build the trail.
-    /// Backspace: take the last point back. Escape: drop the drawing.
+    /// Draws trails with the mouse. Each click on the land adds a point, and the trail is built
+    /// up to it there and then, curving through the points in the order they were placed; a
+    /// preview of the next stretch follows the pointer, bridge included where it would pass
+    /// over water.
+    /// The player picks the tool up from the build bar; put away, it leaves only what was built.
+    /// Click: build the trail on to a new point. Enter, Escape or a double click: finish the trail.
+    /// Backspace: take the last point back, and the stretch built to it.
     /// </summary>
     public sealed class TrailTool : MonoBehaviour
     {
@@ -26,7 +28,12 @@ namespace BikeParkResort.Gameplay
         [Tooltip("Furthest the pointer can move between the two clicks of a double click, in pixels.")]
         [SerializeField] float doubleClickSlack = 12f;
 
+        // How far above the built trail the preview is drawn, in metres: the two overlap where a new point bends the last stretch.
+        const float PreviewLift = 0.08f;
+
         readonly List<Vector3> points = new();
+        // What is built of the trail being drawn. None until it has two points.
+        Trail drawn;
         // The placed points plus the one under the pointer: the trail a click would give.
         readonly List<Vector3> candidatePoints = new();
 
@@ -44,7 +51,7 @@ namespace BikeParkResort.Gameplay
         bool shownOnLand;
         Vector3 shownUnder;
 
-        /// <summary>The points placed so far for the trail being drawn.</summary>
+        /// <summary>The points placed so far for the trail being drawn. Finishing the trail empties them.</summary>
         public IReadOnlyList<Vector3> Points => points;
 
         void Awake()
@@ -68,15 +75,15 @@ namespace BikeParkResort.Gameplay
         {
             foreach (InputAction action in Actions()) action.Disable();
             network.Cleared -= DropDrawing;
-            // Put away, the tool takes its drawing with it: the half-drawn trail and the post under the pointer.
+            // Put away, the tool leaves what it built and takes the rest with it: the posts and the stretch under the pointer.
             DropDrawing();
             if (preview != null) preview.sharedMesh = null;
         }
 
-        /// <summary>Forgets the trail being drawn, and has the preview drawn again.</summary>
+        /// <summary>Lets go of the trail being drawn, which stays as built, and has the preview drawn again.</summary>
         void DropDrawing()
         {
-            points.Clear();
+            FinishTrail();
             shownPoints = -1;
         }
 
@@ -112,22 +119,53 @@ namespace BikeParkResort.Gameplay
                 lastClickTime = Time.unscaledTime;
                 lastClickPointer = pointer;
 
-                if (doubleClick && points.Count >= 2) BuildTrail();
-                else if (canAdd) points.Add(under);
+                // The first click of the pair has already built up to here.
+                if (doubleClick && points.Count >= 2) FinishTrail();
+                else if (canAdd) AddPoint(under);
             }
 
-            if (buildAction.WasPressedThisFrame()) BuildTrail();
-            if (undoAction.WasPressedThisFrame() && points.Count > 0) points.RemoveAt(points.Count - 1);
-            if (cancelAction.WasPressedThisFrame()) points.Clear();
+            if (buildAction.WasPressedThisFrame() || cancelAction.WasPressedThisFrame()) FinishTrail();
+            if (undoAction.WasPressedThisFrame()) TakePointBack();
 
             ShowPreview(onLand, under, candidate);
         }
 
-        void BuildTrail()
+        /// <summary>Places a point, and builds the trail up to it.</summary>
+        void AddPoint(Vector3 point)
         {
+            points.Add(point);
+            // One point is only where the trail will start.
             if (points.Count < 2) return;
-            network.Build(points);
+
+            Trail laid = drawn == null ? network.Build(points) : network.LayAgain(drawn, points);
+            if (laid == null) points.RemoveAt(points.Count - 1);
+            else drawn = laid;
+        }
+
+        /// <summary>Takes the last point back, and with it the stretch of trail built to it.</summary>
+        void TakePointBack()
+        {
+            if (points.Count == 0) return;
+
+            points.RemoveAt(points.Count - 1);
+            if (drawn == null) return;
+
+            if (points.Count >= 2)
+            {
+                drawn = network.LayAgain(drawn, points) ?? drawn;
+            }
+            else
+            {
+                network.Remove(drawn);
+                drawn = null;
+            }
+        }
+
+        /// <summary>The trail being drawn is done: the next click starts another.</summary>
+        void FinishTrail()
+        {
             points.Clear();
+            drawn = null;
         }
 
         void ShowPreview(bool onLand, Vector3 under, Trail candidate)
@@ -142,10 +180,15 @@ namespace BikeParkResort.Gameplay
             foreach (Vector3 point in points) TrailMesh.AddPost(mesh, point);
             if (onLand) TrailMesh.AddPost(mesh, under);
 
-            // Up to the pointer when a click there would work, greyed out when it would not;
-            // through the placed points alone when the pointer is elsewhere.
-            if (candidate != null) TrailMesh.AddTrail(mesh, candidate, network.CanBuild(candidate) ? Swatch.Sand : Swatch.Rock);
-            else if (points.Count >= 2) TrailMesh.AddTrail(mesh, Trail.Through(points, mountain), Swatch.Sand);
+            // What a click here would build: the stretch to the pointer, and the one before
+            // it, which bends to meet the new point. The rest of the trail is built already.
+            if (candidate != null)
+            {
+                int from = candidate.StationOf(Mathf.Max(points.Count - 2, 0));
+                int to = candidate.StationCount - 1;
+                TrailMesh.AddEarth(mesh, candidate, from, to, Swatch.Sand, PreviewLift);
+                TrailMesh.AddBridges(mesh, candidate, from, to, Swatch.Sand, PreviewLift);
+            }
 
             if (previewMesh != null) Destroy(previewMesh);
             previewMesh = mesh.ToMesh("Trail Preview");

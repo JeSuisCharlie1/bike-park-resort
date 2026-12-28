@@ -42,6 +42,12 @@ namespace BikeParkResort.Gameplay
         public static readonly Color HeatherLight = Hex(0xE9A9C9);
         public static readonly Color HeatherDark = Hex(0xA672C2);
 
+        // Built things
+        public static readonly Color DirtLight = Hex(0xC29468);
+        public static readonly Color DirtDark = Hex(0x6F4A30);
+        public static readonly Color PlankLight = Hex(0xDDBE8E);
+        public static readonly Color PlankDark = Hex(0xA9825A);
+
         // Riders
         public static readonly Color TyreLight = Hex(0x4A4D57);
         public static readonly Color TyreDark = Hex(0x2B2D35);
@@ -49,6 +55,18 @@ namespace BikeParkResort.Gameplay
         public static readonly Color JerseyDark = Hex(0x2C62B4);
         public static readonly Color HelmetLight = Hex(0xF8F5EC);
         public static readonly Color HelmetDark = Hex(0xD9D4C6);
+        public static readonly Color SkinLight = Hex(0xEDB98F);
+        public static readonly Color SkinDark = Hex(0xC98A62);
+        public static readonly Color SkinDeepLight = Hex(0x96664A);
+        public static readonly Color SkinDeepDark = Hex(0x6F4A36);
+        public static readonly Color ShortsLight = Hex(0x55657F);
+        public static readonly Color ShortsDark = Hex(0x39465A);
+        public static readonly Color PackLight = Hex(0xE6B446);
+        public static readonly Color PackDark = Hex(0xB98524);
+        public static readonly Color ShoeLight = Hex(0xEDE9DD);
+        public static readonly Color ShoeDark = Hex(0xBDB8AA);
+        public static readonly Color JerseyRedLight = Hex(0xE2564A);
+        public static readonly Color JerseyRedDark = Hex(0xB8362F);
 
         // Water
         public static readonly Color WaterLight = Hex(0x7FDDD2);

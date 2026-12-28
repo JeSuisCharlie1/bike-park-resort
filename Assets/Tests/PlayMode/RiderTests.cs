@@ -194,6 +194,66 @@ namespace BikeParkResort.Tests
             Assert.That(riders.All, Has.Count.EqualTo(1), "the same rider, not a new one");
         }
 
+        [UnityTest]
+        public IEnumerator Carries_on_down_a_trail_that_grows_under_its_wheels()
+        {
+            yield return LoadResort();
+            Vector3[] points = descent.Select(spot => new Vector3(spot.x, mountain.HeightAt(spot.x, spot.y), spot.y)).ToArray();
+            trail = network.Build(points.Take(3).ToArray());
+            rider = riders.All[0];
+            while (rider.Progress < 15f) yield return null;
+            Vector3 place = trail.PointAt(rider.Progress);
+
+            Trail longer = network.LayAgain(trail, points.Take(4).ToArray());
+
+            Assert.That(longer, Is.Not.Null);
+            Assert.That(network.Trails, Is.EqualTo(new[] { longer }), "the longer trail stands in place of the first");
+            Assert.That(riders.All, Has.Count.EqualTo(1), "the same rider");
+            Assert.That(rider.Trail, Is.SameAs(longer));
+            Assert.That(rider.IsRiding, Is.True);
+            Assert.That(Vector3.Distance(longer.PointAt(rider.Progress), place), Is.LessThan(2f), "carries on from where they were");
+
+            network.Remove(longer);
+            yield return null;
+
+            Assert.That(network.Trails, Is.Empty);
+            Assert.That(riders.All, Is.Empty, "no trail, no rider");
+            Assert.That(Object.FindObjectsByType<Rider>(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator Dresses_each_rider_their_own_way_and_turns_their_wheels()
+        {
+            yield return LoadResort();
+            Vector3[] points = descent.Select(spot => new Vector3(spot.x, mountain.HeightAt(spot.x, spot.y), spot.y)).ToArray();
+            network.Build(points.Take(3).ToArray());
+            network.Build(points.Skip(3).ToArray());
+
+            Assert.That(riders.All, Has.Count.EqualTo(2));
+            Mesh first = riders.All[0].GetComponent<MeshFilter>().sharedMesh;
+            Mesh second = riders.All[1].GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(first.vertexCount, Is.GreaterThan(600), "a rider on a bike, not a few boxes");
+            Assert.That(first.bounds.min.y, Is.EqualTo(0f).Within(0.3f), "standing on the ground");
+            Assert.That(first.bounds.max.y, Is.InRange(1.5f, 2f), "life-size");
+            Assert.That(second.vertexCount, Is.EqualTo(first.vertexCount), "the same rider");
+            Assert.That(second.uv, Is.Not.EqualTo(first.uv), "in other colours");
+
+            rider = riders.All[0];
+            Assert.That(rider.transform.childCount, Is.EqualTo(2), "two wheels");
+            Transform front = rider.transform.Find("Front Wheel");
+            Transform rear = rider.transform.Find("Rear Wheel");
+            Assert.That(front.localPosition.z, Is.GreaterThan(rear.localPosition.z + 1f), "one ahead of the other");
+            Bounds tyre = front.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.That(tyre.extents.y, Is.EqualTo(front.localPosition.y).Within(0.02f), "the tyre reaches the ground from its axle");
+            Assert.That(tyre.center.magnitude, Is.LessThan(0.02f), "and turns around it");
+
+            Quaternion still = front.localRotation;
+            while (rider.Progress < 5f) yield return null;
+            Assert.That(Quaternion.Angle(front.localRotation, still), Is.GreaterThan(1f), "the wheels turn as the bike rolls");
+            Assert.That(Quaternion.Angle(front.localRotation, rear.localRotation), Is.LessThan(0.01f), "both at once");
+            Assert.That(Vector3.Angle(front.right, rider.transform.right), Is.LessThan(0.01f), "around their axle, nothing else");
+        }
+
         /// <summary>Builds a trail through places on the mountain and watches its rider all the way down.</summary>
         IEnumerator RideDown(Vector2[] line)
         {

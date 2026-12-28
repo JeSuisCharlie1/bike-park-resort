@@ -83,7 +83,11 @@ namespace BikeParkResort.Tests
             Assert.That(water.bounds.max.y, Is.EqualTo(spring.y).Within(3f), "water all the way up to the stream's spring");
             Assert.That(mountain.TryPick(new Ray(shape.Lake + Vector3.up * 500f, Vector3.down), out _), Is.False, "the lake is no ground to build on");
             Vector3 ford = shape.Stream[shape.Stream.Count / 3];
-            Assert.That(mountain.TryPick(new Ray(ford + Vector3.up * 500f, Vector3.down), out _), Is.True, "the stream can be crossed");
+            Assert.That(mountain.TryPick(new Ray(ford + Vector3.up * 500f, Vector3.down), out _), Is.False, "nor is the stream: a trail crosses it on a bridge");
+            Assert.That(mountain.TryGetGround(ford.x, ford.z, out Vector3 bed), Is.True);
+            Assert.That(mountain.IsUnderWater(bed, out float stream), Is.True);
+            Assert.That(stream, Is.InRange(bed.y - 0.5f, bed.y + 2f), "the stream's water lies on its bed");
+            Assert.That(mountain.IsUnderWater(shape.BaseStation, out _), Is.False, "the base station is dry");
 
             int woods = SceneryVertices();
             Assert.That(woods, Is.GreaterThan(0));

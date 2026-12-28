@@ -53,6 +53,49 @@ namespace BikeParkResort.Gameplay
             Triangle(a, c, d, uv, note);
         }
 
+        /// <summary>A four-cornered face, turned so its front looks the way given.</summary>
+        public void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, Vector2 uv)
+        {
+            if (LooksAway(a, b, c, outward)) Quad(d, c, b, a, uv);
+            else Quad(a, b, c, d, uv);
+        }
+
+        /// <summary>A triangle, turned so its front looks the way given.</summary>
+        public void Facing(Vector3 a, Vector3 b, Vector3 c, Vector3 outward, Vector2 uv)
+        {
+            if (LooksAway(a, b, c, outward)) Triangle(c, b, a, uv);
+            else Triangle(a, b, c, uv);
+        }
+
+        /// <summary>A box stretched between two points, a width across and a depth the other way.</summary>
+        public void Beam(Vector3 from, Vector3 to, float width, float depth, Vector2 uv)
+        {
+            Vector3 along = (to - from).normalized;
+            Vector3 across = Vector3.Cross(Vector3.up, along);
+            // A beam standing straight up has no level direction of its own.
+            across = across.sqrMagnitude < 0.001f ? Vector3.right : across.normalized;
+            Vector3 over = Vector3.Cross(along, across);
+            Vector3 x = across * (width * 0.5f);
+            Vector3 y = over * (depth * 0.5f);
+
+            Vector3 a = -x - y;
+            Vector3 b = x - y;
+            Vector3 c = x + y;
+            Vector3 d = -x + y;
+            Face(from + a, from + b, to + b, to + a, a + b, uv);
+            Face(from + b, from + c, to + c, to + b, b + c, uv);
+            Face(from + c, from + d, to + d, to + c, c + d, uv);
+            Face(from + d, from + a, to + a, to + d, d + a, uv);
+            Face(from + a, from + b, from + c, from + d, -along, uv);
+            Face(to + a, to + b, to + c, to + d, along, uv);
+        }
+
+        // A face wound clockwise seen from its front has its front along this cross product.
+        static bool LooksAway(Vector3 a, Vector3 b, Vector3 c, Vector3 outward) => Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f;
+
+        /// <summary>Whether no face has been added yet.</summary>
+        public bool IsEmpty => vertices.Count == 0;
+
         public Mesh ToMesh(string name)
         {
             var triangles = new int[vertices.Count];

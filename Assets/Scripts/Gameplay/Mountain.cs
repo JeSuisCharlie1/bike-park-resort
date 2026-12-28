@@ -13,6 +13,8 @@ namespace BikeParkResort.Gameplay
     /// trees where the resort builds.
     /// </summary>
     [ExecuteAlways]
+    // The land comes first: what is loaded with it finds its shape already made.
+    [DefaultExecutionOrder(-100)]
     public sealed class Mountain : MonoBehaviour
     {
         [SerializeField] MeshFilter ground;
@@ -39,6 +41,8 @@ namespace BikeParkResort.Gameplay
 
         // Cleared ground is remembered as squares this wide, in metres.
         const float ClearingCell = 2f;
+        // How far past the stream's banks the ground still counts as the stream's, in metres.
+        const float StreamEdge = 0.4f;
         // Trees and rocks are built in square pieces this wide, in metres: felling trees
         // rebuilds the pieces it touches, not the whole mountain's woods.
         const float SceneryPiece = 125f;
@@ -53,6 +57,8 @@ namespace BikeParkResort.Gameplay
         readonly Dictionary<Vector2Int, MeshFilter> sceneryPieces = new();
         readonly HashSet<Vector2Int> cleared = new();
         MeshCollider groundCollider;
+        // Where the stream's water lies. None on a mountain without a stream.
+        StreamBand stream;
 
         public MountainShape Shape { get; private set; }
         public int Seed => seed;
@@ -133,12 +139,23 @@ namespace BikeParkResort.Gameplay
         }
 
         /// <summary>
-        /// Where a ray meets the land, the way a click picks a place on it. The lake and the
-        /// earth walls around the block are not places to build: they give no answer.
+        /// Where a ray meets the land, the way a click picks a place on it. The lake, the
+        /// stream and the earth walls around the block are not places to build: they give no answer.
         /// </summary>
         public bool TryPick(Ray ray, out Vector3 point)
         {
-            return TryHit(ray, out point) && point.y >= MountainShape.WaterLevel;
+            return TryHit(ray, out point) && !IsUnderWater(point, out _);
+        }
+
+        /// <summary>
+        /// Whether a point of the ground lies under the lake or the stream, or on the very
+        /// edge of the stream, and how high the water's surface is there.
+        /// </summary>
+        public bool IsUnderWater(Vector3 ground, out float surface)
+        {
+            surface = MountainShape.WaterLevel;
+            if (ground.y < MountainShape.WaterLevel) return true;
+            return stream != null && stream.TryGetSurface(ground.x, ground.z, StreamEdge, out surface);
         }
 
         /// <summary>
@@ -217,7 +234,7 @@ namespace BikeParkResort.Gameplay
             }
 
             // The stream is laid on the ground itself, facets and all: it comes after the ground.
-            water.sharedMesh = Keep(WaterMesh.Build(Shape, TryGetGround, seed));
+            water.sharedMesh = Keep(WaterMesh.Build(Shape, TryGetGround, seed, out stream));
             Rebuilt?.Invoke();
         }
 
@@ -255,6 +272,7 @@ namespace BikeParkResort.Gameplay
             foreach (Mesh mesh in meshes) Discard(mesh);
             meshes.Clear();
             cleared.Clear();
+            stream = null;
             sceneryPieces.Clear();
             if (scenery == null) return;
 

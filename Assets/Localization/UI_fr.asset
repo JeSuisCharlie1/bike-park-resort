@@ -75,7 +75,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 53318939303936
-    m_Localized: "Clic : poser un point  \xB7  Entr\xE9e ou double-clic : construire  \xB7  Retour arri\xE8re : reprendre un point  \xB7  \xC9chap : annuler"
+    m_Localized: "Clic : construire jusqu'\xE0 un nouveau jalon  \xB7  Entr\xE9e, \xC9chap ou double-clic : terminer la piste  \xB7  Retour arri\xE8re : reprendre le dernier jalon"
     m_Metadata:
       m_Items: []
   references:

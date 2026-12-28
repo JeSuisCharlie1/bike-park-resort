@@ -46,6 +46,10 @@ namespace BikeParkResort.Gameplay
         // Whether the ride goes the way the trail was drawn, or back up its line.
         bool alongTheLine;
         float lean;
+        // The bike's wheels, how far their rim is from their axle, in the model's metres, and how far they have turned, in degrees.
+        Transform[] wheels = Array.Empty<Transform>();
+        float wheelRadius;
+        float spin;
 
         public Trail Trail { get; private set; }
         /// <summary>Distance ridden since the top of the trail, in metres.</summary>
@@ -66,11 +70,18 @@ namespace BikeParkResort.Gameplay
         /// <summary>The rider reached the bottom of the trail.</summary>
         public event Action<Rider> Arrived;
 
+        /// <summary>Gives the rider the wheels of their bike, to turn as the bike rolls.</summary>
+        public void Fit(float radius, params Transform[] fitted)
+        {
+            wheelRadius = radius;
+            wheels = fitted;
+        }
+
         /// <summary>Starts a run from the higher end of a trail, from a standstill.</summary>
         public void Ride(Trail trail)
         {
             Trail = trail;
-            alongTheLine = trail.PointAt(0f).y >= trail.PointAt(trail.Length).y;
+            alongTheLine = RunsAlongTheLine(trail);
             Progress = 0f;
             Speed = 0f;
             lean = 0f;
@@ -78,6 +89,37 @@ namespace BikeParkResort.Gameplay
             IsRiding = true;
             Place(0f);
         }
+
+        /// <summary>
+        /// The trail under the rider was laid again, longer or shorter. The rider carries on
+        /// from the same place when the new trail still goes down the same way, and starts
+        /// again from its top when it does not.
+        /// </summary>
+        public void MoveTo(Trail relaid)
+        {
+            bool along = RunsAlongTheLine(relaid);
+            if (!IsRiding)
+            {
+                // Catching their breath at the bottom: they stay where they stopped, and their next run takes the new trail.
+                Trail = relaid;
+                alongTheLine = along;
+                Progress = relaid.Length;
+                return;
+            }
+
+            if (along != alongTheLine)
+            {
+                Ride(relaid);
+                return;
+            }
+
+            float place = TrailDistance(Progress);
+            Trail = relaid;
+            Progress = Mathf.Clamp(along ? place : relaid.Length - place, 0f, relaid.Length);
+        }
+
+        /// <summary>Whether a ride down a trail goes the way it was drawn: its start is its higher end.</summary>
+        static bool RunsAlongTheLine(Trail trail) => trail.PointAt(0f).y >= trail.PointAt(trail.Length).y;
 
         void Update()
         {
@@ -154,6 +196,13 @@ namespace BikeParkResort.Gameplay
             // A positive roll tips the bike to its left, so a right turn rolls it the other way.
             Quaternion rotation = Quaternion.LookRotation(heading, Vector3.up) * Quaternion.Euler(0f, 0f, -lean);
             transform.SetPositionAndRotation(Trail.PointAt(TrailDistance(Progress)), rotation);
+
+            if (wheels.Length == 0) return;
+
+            // The wheels roll the ground they cover: the rider is drawn bigger than life, and so are they.
+            spin = Mathf.Repeat(spin + Speed * dt / (wheelRadius * transform.lossyScale.y) * Mathf.Rad2Deg, 360f);
+            Quaternion turned = Quaternion.Euler(spin, 0f, 0f);
+            foreach (Transform wheel in wheels) wheel.localRotation = turned;
         }
 
         Vector3 Heading(float progress)
